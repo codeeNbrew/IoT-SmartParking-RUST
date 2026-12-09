@@ -1,5 +1,3 @@
--- card_id disimpan apa adanya agar kartu tak terdaftar tetap tercatat.
--- gate_status NULL untuk akses yang ditolak karena gate tidak dibuka.
 CREATE TABLE access_logs (
     log_id      INTEGER PRIMARY KEY AUTOINCREMENT,
     gate_id     INTEGER NOT NULL REFERENCES gates (gate_id),

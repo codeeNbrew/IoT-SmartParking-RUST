@@ -9,5 +9,4 @@ CREATE TABLE transactions (
     out_time    TEXT
 );
 
--- Mempercepat pencarian sesi terbuka untuk anti-passback.
 CREATE INDEX idx_transactions_open ON transactions (member_id) WHERE out_time IS NULL;

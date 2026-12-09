@@ -1,4 +1,3 @@
--- expired_at NULL berarti member tidak punya masa berlaku.
 CREATE TABLE members (
     member_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     card_id       TEXT    NOT NULL UNIQUE,
