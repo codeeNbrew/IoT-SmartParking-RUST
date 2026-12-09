@@ -1,5 +1,58 @@
+import { Button, TabWidget, HorizontalBox } from "std-widgets.slint";
+import { AuthState, LoginView } from "login.slint";
+import { MonitorState, MonitorView, DeviceRow } from "monitor.slint";
+import { MemberState, MemberView } from "member.slint";
+import { TransactionState, TransactionView } from "transaction.slint";
+import { SettingsState, SettingsView } from "settings.slint";
+
+export { AuthState, MonitorState, DeviceRow, MemberState, TransactionState, SettingsState }
+
 export component MainWindow inherits Window {
     title: "Parkir RFID";
+    preferred-width: 1280px;
+    preferred-height: 760px;
     min-width: 1024px;
     min-height: 640px;
+
+    if !AuthState.logged-in: LoginView { }
+
+    if AuthState.logged-in: VerticalLayout {
+        HorizontalBox {
+            Text {
+                text: "Parkir RFID";
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle { }
+            Text {
+                text: "Masuk sebagai " + AuthState.username;
+                vertical-alignment: center;
+            }
+            Button {
+                text: "Keluar";
+                clicked => {
+                    AuthState.logout();
+                }
+            }
+        }
+        TabWidget {
+            Tab {
+                title: "Monitor";
+                MonitorView { }
+            }
+            Tab {
+                title: "Member";
+                MemberView { }
+            }
+            Tab {
+                title: "Transaksi";
+                TransactionView { }
+            }
+            Tab {
+                title: "Pengaturan";
+                SettingsView { }
+            }
+        }
+    }
 }

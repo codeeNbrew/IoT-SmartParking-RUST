@@ -1,0 +1,161 @@
+import { Button, CheckBox, ComboBox, GroupBox, LineEdit, StandardTableView, VerticalBox, HorizontalBox, GridBox } from "std-widgets.slint";
+
+export global SettingsState {
+    in-out property <string> timezone-offset;
+    in-out property <string> mqtt-port;
+    in-out property <string> enroll-timeout;
+    in property <[[StandardListViewItem]]> gate-rows;
+    in-out property <bool> gate-editing;
+    in-out property <string> gate-name;
+    in-out property <string> gate-sn;
+    in-out property <string> device-sn;
+    in-out property <int> gate-type-index;
+    in-out property <bool> gate-active: true;
+    in property <string> message;
+    in property <bool> message-error;
+    callback save-settings();
+    callback select-gate(int);
+    callback new-gate();
+    callback save-gate();
+    callback change-password(string, string, string);
+}
+
+export component SettingsView inherits HorizontalBox {
+    VerticalBox {
+        width: 360px;
+        padding: 0;
+        GroupBox {
+            title: "Umum";
+            VerticalLayout {
+                spacing: 6px;
+                GridBox {
+                    padding: 0;
+                    Row {
+                        Text { text: "Offset Zona Waktu"; vertical-alignment: center; }
+                        LineEdit {
+                            text <=> SettingsState.timezone-offset;
+                            placeholder-text: "+07:00";
+                        }
+                    }
+                    Row {
+                        Text { text: "Port MQTT"; vertical-alignment: center; }
+                        LineEdit { text <=> SettingsState.mqtt-port; }
+                    }
+                    Row {
+                        Text { text: "Timeout Daftar (detik)"; vertical-alignment: center; }
+                        LineEdit { text <=> SettingsState.enroll-timeout; }
+                    }
+                }
+                Button {
+                    text: "Simpan Pengaturan";
+                    clicked => {
+                        SettingsState.save-settings();
+                    }
+                }
+            }
+        }
+        GroupBox {
+            title: "Ganti Password";
+            VerticalLayout {
+                spacing: 6px;
+                old-password := LineEdit {
+                    placeholder-text: "Password lama";
+                    input-type: password;
+                }
+                new-password := LineEdit {
+                    placeholder-text: "Password baru";
+                    input-type: password;
+                }
+                confirm-password := LineEdit {
+                    placeholder-text: "Ulangi password baru";
+                    input-type: password;
+                }
+                Button {
+                    text: "Ganti Password";
+                    clicked => {
+                        SettingsState.change-password(old-password.text, new-password.text, confirm-password.text);
+                        old-password.text = "";
+                        new-password.text = "";
+                        confirm-password.text = "";
+                    }
+                }
+            }
+        }
+        if SettingsState.message != "": Text {
+            text: SettingsState.message;
+            color: SettingsState.message-error ? #c62828 : #2e7d32;
+            wrap: word-wrap;
+        }
+        Rectangle { }
+    }
+    VerticalBox {
+        padding: 0;
+        GroupBox {
+            title: "Gate";
+            VerticalLayout {
+                spacing: 6px;
+                gates := StandardTableView {
+                    min-height: 160px;
+                    columns: [
+                        { title: "Nama" },
+                        { title: "SN Gate" },
+                        { title: "SN Perangkat" },
+                        { title: "Tipe" },
+                        { title: "Aktif" },
+                    ];
+                    rows: SettingsState.gate-rows;
+                    current-row-changed(row) => {
+                        SettingsState.select-gate(row);
+                    }
+                }
+                GridBox {
+                    padding: 0;
+                    Row {
+                        Text { text: "Nama"; vertical-alignment: center; }
+                        LineEdit { text <=> SettingsState.gate-name; }
+                    }
+                    Row {
+                        Text { text: "SN Gate"; vertical-alignment: center; }
+                        LineEdit { text <=> SettingsState.gate-sn; }
+                    }
+                    Row {
+                        Text { text: "SN Perangkat"; vertical-alignment: center; }
+                        LineEdit { text <=> SettingsState.device-sn; }
+                    }
+                    Row {
+                        Text { text: "Tipe"; vertical-alignment: center; }
+                        ComboBox {
+                            model: ["IN", "OUT"];
+                            current-index <=> SettingsState.gate-type-index;
+                        }
+                    }
+                    Row {
+                        CheckBox {
+                            colspan: 2;
+                            text: "Aktif";
+                            checked <=> SettingsState.gate-active;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "Gate Baru";
+                        clicked => {
+                            gates.current-row = -1;
+                            SettingsState.new-gate();
+                        }
+                    }
+                    Button {
+                        text: SettingsState.gate-editing ? "Simpan Perubahan" : "Tambah Gate";
+                        primary: true;
+                        clicked => {
+                            SettingsState.save-gate();
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle { }
+    }
+}

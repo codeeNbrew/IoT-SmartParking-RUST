@@ -2,6 +2,7 @@ use sqlx::{SqliteConnection, SqliteExecutor};
 
 use super::gate::GateType;
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Transaction {
     pub trx_id: i64,
@@ -82,7 +83,6 @@ async fn record_exit(conn: &mut SqliteConnection, passage: Passage<'_>) -> Resul
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct TransactionEntry {
-    pub trx_id: i64,
     pub member_name: String,
     pub card_id: String,
     pub plate_number: Option<String>,
@@ -99,7 +99,7 @@ pub async fn search(
 ) -> Result<Vec<TransactionEntry>, sqlx::Error> {
     let pattern = format!("%{}%", keyword.trim());
     sqlx::query_as(
-        "SELECT t.trx_id, m.name AS member_name, m.card_id, m.plate_number,
+        "SELECT m.name AS member_name, m.card_id, m.plate_number,
                 gi.gate_name AS in_gate_name, go.gate_name AS out_gate_name,
                 t.in_time, t.out_time
          FROM transactions t

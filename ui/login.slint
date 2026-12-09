@@ -1,0 +1,46 @@
+import { Button, GroupBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+export global AuthState {
+    in-out property <bool> logged-in;
+    in property <string> username;
+    in property <string> error;
+    callback login(string, string);
+    callback logout();
+}
+
+export component LoginView inherits Rectangle {
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            GroupBox {
+                title: "Masuk Parkir RFID";
+                width: 340px;
+                VerticalBox {
+                    username-input := LineEdit {
+                        placeholder-text: "Username";
+                    }
+                    password-input := LineEdit {
+                        placeholder-text: "Password";
+                        input-type: password;
+                        accepted => {
+                            AuthState.login(username-input.text, password-input.text);
+                        }
+                    }
+                    if AuthState.error != "": Text {
+                        text: AuthState.error;
+                        color: #c62828;
+                        wrap: word-wrap;
+                    }
+                    Button {
+                        text: "Masuk";
+                        primary: true;
+                        clicked => {
+                            AuthState.login(username-input.text, password-input.text);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

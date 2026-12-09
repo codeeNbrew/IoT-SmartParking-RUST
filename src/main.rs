@@ -1,10 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[allow(dead_code)]
 mod controllers;
-#[allow(dead_code)]
 mod models;
-#[allow(dead_code)]
 mod services;
 
 use std::error::Error;
@@ -18,7 +15,6 @@ use services::{database, mqtt};
 
 slint::include_modules!();
 
-#[allow(dead_code)]
 struct Backend {
     ctx: Arc<AppContext>,
     events: mpsc::UnboundedReceiver<AppEvent>,
@@ -28,8 +24,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let runtime = tokio::runtime::Runtime::new()?;
     let backend = runtime.block_on(start_backend())?;
     let window = MainWindow::new()?;
+    controllers::ui::bind(
+        &window,
+        backend.ctx,
+        runtime.handle().clone(),
+        backend.events,
+    );
     window.run()?;
-    drop(backend);
     Ok(())
 }
 

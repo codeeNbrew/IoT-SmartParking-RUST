@@ -6,6 +6,7 @@ use sqlx::SqliteExecutor;
 pub const DEFAULT_ADMIN_USERNAME: &str = "admin";
 pub const DEFAULT_ADMIN_PASSWORD: &str = "admin";
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
     pub user_id: i64,
@@ -22,6 +23,28 @@ pub enum UserError {
     Hash,
 }
 
+const MIN_PASSWORD_LENGTH: usize = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PasswordError {
+    #[error("Password lama salah")]
+    WrongPassword,
+    #[error("Password baru minimal 4 karakter")]
+    TooShort,
+    #[error("Konfirmasi password tidak cocok")]
+    Mismatch,
+}
+
+pub fn validate_new_password(password: &str, confirmation: &str) -> Result<(), PasswordError> {
+    if password.chars().count() < MIN_PASSWORD_LENGTH {
+        return Err(PasswordError::TooShort);
+    }
+    if password != confirmation {
+        return Err(PasswordError::Mismatch);
+    }
+    Ok(())
+}
+
 pub fn hash_password(password: &str) -> Result<String, UserError> {
     let hash: PasswordHash = Argon2::default()
         .hash_password(password.as_bytes())
@@ -35,6 +58,16 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
             .verify_password(password.as_bytes(), &hash)
             .is_ok()
     })
+}
+
+pub async fn find_by_id(
+    executor: impl SqliteExecutor<'_>,
+    user_id: i64,
+) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as("SELECT * FROM users WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_optional(executor)
+        .await
 }
 
 pub async fn find_by_username(
@@ -131,6 +164,19 @@ mod tests {
     #[test]
     fn rejects_malformed_hash() {
         assert!(!verify_password("rahasia", "bukan-hash"));
+    }
+
+    #[test]
+    fn validates_new_password() {
+        assert_eq!(validate_new_password("abcd", "abcd"), Ok(()));
+        assert_eq!(
+            validate_new_password("abc", "abc"),
+            Err(PasswordError::TooShort)
+        );
+        assert_eq!(
+            validate_new_password("abcd", "abce"),
+            Err(PasswordError::Mismatch)
+        );
     }
 
     #[tokio::test]

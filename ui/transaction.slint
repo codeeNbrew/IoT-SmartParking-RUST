@@ -1,0 +1,36 @@
+import { Button, LineEdit, StandardTableView, VerticalBox } from "std-widgets.slint";
+
+export global TransactionState {
+    in property <[[StandardListViewItem]]> rows;
+    callback search(string);
+}
+
+export component TransactionView inherits VerticalBox {
+    HorizontalLayout {
+        spacing: 6px;
+        keyword := LineEdit {
+            placeholder-text: "Cari nama, kartu, atau plat nomor";
+            accepted => {
+                TransactionState.search(keyword.text);
+            }
+        }
+        Button {
+            text: "Cari";
+            clicked => {
+                TransactionState.search(keyword.text);
+            }
+        }
+    }
+    StandardTableView {
+        columns: [
+            { title: "Member" },
+            { title: "Kartu" },
+            { title: "Plat" },
+            { title: "Gate Masuk" },
+            { title: "Waktu Masuk" },
+            { title: "Gate Keluar" },
+            { title: "Waktu Keluar" },
+        ];
+        rows: TransactionState.rows;
+    }
+}

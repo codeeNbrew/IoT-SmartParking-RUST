@@ -7,6 +7,7 @@ use super::timestamp;
 
 const DATE_FORMAT: &str = "%Y-%m-%d";
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Member {
     pub member_id: i64,

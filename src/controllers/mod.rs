@@ -1,7 +1,10 @@
+pub mod auth_controller;
 pub mod enroll_controller;
 pub mod gate_controller;
 pub mod member_controller;
+pub mod settings_controller;
 pub mod transaction_controller;
+pub mod ui;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -9,8 +12,10 @@ use chrono::{DateTime, FixedOffset};
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
 
+use crate::models::gate::GateInputError;
 use crate::models::member::MemberInputError;
-use crate::models::user::UserError;
+use crate::models::setting::SettingsError;
+use crate::models::user::{PasswordError, UserError};
 use crate::models::{setting, timestamp};
 use crate::services::mqtt_message::{Command, Incoming, Outgoing};
 
@@ -32,6 +37,14 @@ pub enum ControllerError {
     User(#[from] UserError),
     #[error("{0}")]
     MemberInput(#[from] MemberInputError),
+    #[error("{0}")]
+    GateInput(#[from] GateInputError),
+    #[error("{0}")]
+    Settings(#[from] SettingsError),
+    #[error("{0}")]
+    Password(#[from] PasswordError),
+    #[error("Username atau password salah")]
+    InvalidLogin,
     #[error("Gate tidak ditemukan atau nonaktif")]
     GateUnavailable,
     #[error("Koneksi MQTT tidak tersedia")]

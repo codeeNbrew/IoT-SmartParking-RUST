@@ -1,0 +1,169 @@
+import { Button, CheckBox, ComboBox, GroupBox, LineEdit, StandardTableView, VerticalBox, HorizontalBox, GridBox } from "std-widgets.slint";
+
+export global MemberState {
+    in property <[[StandardListViewItem]]> rows;
+    in property <[string]> gates;
+    in-out property <bool> editing;
+    in-out property <string> card-id;
+    in-out property <string> name;
+    in-out property <string> phone;
+    in-out property <string> address;
+    in-out property <string> plate-number;
+    in-out property <bool> is-active: true;
+    in-out property <bool> anti-passback: true;
+    in-out property <string> active-date;
+    in-out property <string> expired-date;
+    in property <bool> enrolling;
+    in property <string> enroll-status;
+    in property <string> message;
+    in property <bool> message-error;
+    callback search(string);
+    callback select(int);
+    callback new-member();
+    callback save();
+    callback start-enroll(int);
+    callback cancel-enroll();
+}
+
+export component MemberView inherits HorizontalBox {
+    VerticalBox {
+        padding: 0;
+        HorizontalLayout {
+            spacing: 6px;
+            keyword := LineEdit {
+                placeholder-text: "Cari nama, kartu, atau plat nomor";
+                accepted => {
+                    MemberState.search(keyword.text);
+                }
+            }
+            Button {
+                text: "Cari";
+                clicked => {
+                    MemberState.search(keyword.text);
+                }
+            }
+            Button {
+                text: "Member Baru";
+                clicked => {
+                    table.current-row = -1;
+                    MemberState.new-member();
+                }
+            }
+        }
+        table := StandardTableView {
+            columns: [
+                { title: "Nama" },
+                { title: "Kartu" },
+                { title: "Plat" },
+                { title: "Aktif" },
+                { title: "Berlaku Sampai" },
+            ];
+            rows: MemberState.rows;
+            current-row-changed(row) => {
+                MemberState.select(row);
+            }
+        }
+    }
+    VerticalBox {
+        width: 380px;
+        padding: 0;
+        GroupBox {
+            title: MemberState.editing ? "Ubah Member" : "Member Baru";
+            GridBox {
+                padding: 0;
+                Row {
+                    Text { text: "ID Kartu"; vertical-alignment: center; }
+                    LineEdit { text <=> MemberState.card-id; }
+                }
+                Row {
+                    Text { text: "Nama"; vertical-alignment: center; }
+                    LineEdit { text <=> MemberState.name; }
+                }
+                Row {
+                    Text { text: "Telepon"; vertical-alignment: center; }
+                    LineEdit { text <=> MemberState.phone; }
+                }
+                Row {
+                    Text { text: "Alamat"; vertical-alignment: center; }
+                    LineEdit { text <=> MemberState.address; }
+                }
+                Row {
+                    Text { text: "Plat Nomor"; vertical-alignment: center; }
+                    LineEdit { text <=> MemberState.plate-number; }
+                }
+                Row {
+                    Text { text: "Mulai"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> MemberState.active-date;
+                        placeholder-text: "YYYY-MM-DD";
+                    }
+                }
+                Row {
+                    Text { text: "Berakhir"; vertical-alignment: center; }
+                    LineEdit {
+                        text <=> MemberState.expired-date;
+                        placeholder-text: "YYYY-MM-DD, kosong = tanpa batas";
+                    }
+                }
+                Row {
+                    CheckBox {
+                        colspan: 2;
+                        text: "Aktif";
+                        checked <=> MemberState.is-active;
+                    }
+                }
+                Row {
+                    CheckBox {
+                        colspan: 2;
+                        text: "Anti-passback";
+                        checked <=> MemberState.anti-passback;
+                    }
+                }
+            }
+        }
+        if MemberState.message != "": Text {
+            text: MemberState.message;
+            color: MemberState.message-error ? #c62828 : #2e7d32;
+            wrap: word-wrap;
+        }
+        Button {
+            text: "Simpan";
+            primary: true;
+            clicked => {
+                MemberState.save();
+            }
+        }
+        GroupBox {
+            title: "Baca Kartu dari Gate";
+            VerticalLayout {
+                spacing: 6px;
+                gate := ComboBox {
+                    model: MemberState.gates;
+                    enabled: !MemberState.enrolling;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "Mulai Baca";
+                        enabled: !MemberState.enrolling && MemberState.gates.length > 0;
+                        clicked => {
+                            MemberState.start-enroll(gate.current-index);
+                        }
+                    }
+                    Button {
+                        text: "Batal";
+                        enabled: MemberState.enrolling;
+                        clicked => {
+                            MemberState.cancel-enroll();
+                        }
+                    }
+                }
+                if MemberState.enroll-status != "": Text {
+                    text: MemberState.enroll-status;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { }
+    }
+}
