@@ -33,11 +33,8 @@ pub enum EventKind {
 }
 
 impl EventKind {
-    fn requires_req_id(self) -> bool {
-        matches!(
-            self,
-            Self::Opened | Self::Passed | Self::Timeout | Self::Ignored
-        )
+    pub fn is_enroll(self) -> bool {
+        matches!(self, Self::EnrollTimeout | Self::EnrollBusy)
     }
 }
 
@@ -93,7 +90,7 @@ pub fn parse_incoming(topic: &str, payload: &[u8]) -> Option<Incoming> {
             .filter(|m| has_text(&m.gate_sn) && has_text(&m.card_id))
             .map(|m| Incoming::Enroll(device_sn, m)),
         "event" => parse::<EventMessage>(payload)
-            .filter(|m| has_text(&m.gate_sn) && (!m.event.requires_req_id() || m.req_id.is_some()))
+            .filter(|m| has_text(&m.gate_sn) && (m.event.is_enroll() || m.req_id.is_some()))
             .map(|m| Incoming::Event(device_sn, m)),
         "status" => parse::<StatusMessage>(payload).map(|m| Incoming::Status(device_sn, m)),
         _ => None,
@@ -192,6 +189,12 @@ impl Command {
             ..Self::new(gate_sn, Action::EnrollFail)
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outgoing {
+    pub device_sn: String,
+    pub command: Command,
 }
 
 pub fn command_topic(device_sn: &str) -> String {

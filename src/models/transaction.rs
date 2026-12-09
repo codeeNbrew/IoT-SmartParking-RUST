@@ -80,6 +80,42 @@ async fn record_exit(conn: &mut SqliteConnection, passage: Passage<'_>) -> Resul
     Ok(())
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct TransactionEntry {
+    pub trx_id: i64,
+    pub member_name: String,
+    pub card_id: String,
+    pub plate_number: Option<String>,
+    pub in_gate_name: String,
+    pub out_gate_name: Option<String>,
+    pub in_time: String,
+    pub out_time: Option<String>,
+}
+
+pub async fn search(
+    executor: impl SqliteExecutor<'_>,
+    keyword: &str,
+    limit: i64,
+) -> Result<Vec<TransactionEntry>, sqlx::Error> {
+    let pattern = format!("%{}%", keyword.trim());
+    sqlx::query_as(
+        "SELECT t.trx_id, m.name AS member_name, m.card_id, m.plate_number,
+                gi.gate_name AS in_gate_name, go.gate_name AS out_gate_name,
+                t.in_time, t.out_time
+         FROM transactions t
+         JOIN members m ON m.member_id = t.member_id
+         JOIN gates gi ON gi.gate_id = t.in_gate_id
+         LEFT JOIN gates go ON go.gate_id = t.out_gate_id
+         WHERE m.name LIKE ?1 OR m.card_id LIKE ?1 OR m.plate_number LIKE ?1
+         ORDER BY t.trx_id DESC
+         LIMIT ?2",
+    )
+    .bind(pattern)
+    .bind(limit)
+    .fetch_all(executor)
+    .await
+}
+
 pub async fn find_open_by_member(
     executor: impl SqliteExecutor<'_>,
     member_id: i64,
@@ -307,5 +343,16 @@ mod tests {
             .await
             .expect("open session");
         assert_eq!(session.in_log_id, log_id);
+    }
+
+    #[tokio::test]
+    async fn search_lists_sessions_with_names() {
+        let pool = memory_pool().await;
+        let member_id = add_member(&pool).await;
+        enter(&pool, member_id).await;
+        let entries = search(&pool, "budi", 10).await.expect("search sessions");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].in_gate_name, "Gate Masuk 1");
+        assert_eq!(entries[0].out_time, None);
     }
 }

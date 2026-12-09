@@ -76,6 +76,38 @@ pub fn next_gate_status(current: Option<GateStatus>, event: GateEvent) -> Option
     }
 }
 
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct LogEntry {
+    pub log_id: i64,
+    pub gate_name: String,
+    pub card_id: Option<String>,
+    pub member_name: Option<String>,
+    pub source: AccessSource,
+    pub result: AccessResult,
+    pub reason: Option<DenyReason>,
+    pub gate_status: Option<GateStatus>,
+    pub scanned_at: String,
+    pub passed_at: Option<String>,
+}
+
+pub async fn list_recent(
+    executor: impl SqliteExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<LogEntry>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT l.log_id, g.gate_name, l.card_id, m.name AS member_name, l.source, l.result,
+                l.reason, l.gate_status, l.scanned_at, l.passed_at
+         FROM access_logs l
+         JOIN gates g ON g.gate_id = l.gate_id
+         LEFT JOIN members m ON m.member_id = l.member_id
+         ORDER BY l.log_id DESC
+         LIMIT ?",
+    )
+    .bind(limit)
+    .fetch_all(executor)
+    .await
+}
+
 pub async fn insert(
     executor: impl SqliteExecutor<'_>,
     log: &NewAccessLog,
@@ -206,5 +238,15 @@ mod tests {
             .expect("query log")
             .expect("log exists");
         assert_eq!(stored.gate_status, Some(GateStatus::Pending));
+    }
+
+    #[tokio::test]
+    async fn lists_recent_logs_with_gate_name() {
+        let pool = memory_pool().await;
+        insert(&pool, &denied_log()).await.expect("insert log");
+        let entries = list_recent(&pool, 10).await.expect("list logs");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].gate_name, "Gate Masuk 1");
+        assert_eq!(entries[0].member_name, None);
     }
 }

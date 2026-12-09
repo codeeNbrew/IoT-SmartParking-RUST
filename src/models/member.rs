@@ -1,8 +1,11 @@
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, TimeDelta};
 use sqlx::SqliteExecutor;
 
+use super::card_id::normalize_card_id;
 use super::gate::GateType;
 use super::timestamp;
+
+const DATE_FORMAT: &str = "%Y-%m-%d";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Member {
@@ -31,6 +34,122 @@ pub struct MemberForm {
     pub anti_passback: bool,
     pub active_at: String,
     pub expired_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemberInput {
+    pub card_id: String,
+    pub name: String,
+    pub phone: String,
+    pub address: String,
+    pub plate_number: String,
+    pub is_active: bool,
+    pub anti_passback: bool,
+    pub active_date: String,
+    pub expired_date: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum MemberInputError {
+    #[error("Nama wajib diisi")]
+    EmptyName,
+    #[error("ID kartu tidak valid")]
+    InvalidCard,
+    #[error("Format tanggal harus YYYY-MM-DD")]
+    InvalidDate,
+    #[error("Tanggal berakhir lebih awal dari tanggal mulai")]
+    ExpiryBeforeStart,
+    #[error("Kartu sudah terdaftar")]
+    CardAlreadyRegistered,
+}
+
+impl MemberInput {
+    pub fn from_member(member: &Member) -> Self {
+        Self {
+            card_id: member.card_id.clone(),
+            name: member.name.clone(),
+            phone: member.phone.clone().unwrap_or_default(),
+            address: member.address.clone().unwrap_or_default(),
+            plate_number: member.plate_number.clone().unwrap_or_default(),
+            is_active: member.is_active,
+            anti_passback: member.anti_passback,
+            active_date: date_part(&member.active_at),
+            expired_date: member
+                .expired_at
+                .as_deref()
+                .map(date_part)
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn into_form(self, offset: FixedOffset) -> Result<MemberForm, MemberInputError> {
+        let name = optional_text(&self.name).ok_or(MemberInputError::EmptyName)?;
+        let card_id = normalize_card_id(&self.card_id).ok_or(MemberInputError::InvalidCard)?;
+        let active = parse_date(&self.active_date)?;
+        let expired = optional_text(&self.expired_date)
+            .map(|text| parse_date(&text))
+            .transpose()?;
+        if expired.is_some_and(|end| end < active) {
+            return Err(MemberInputError::ExpiryBeforeStart);
+        }
+        Ok(MemberForm {
+            card_id,
+            name,
+            phone: optional_text(&self.phone),
+            address: optional_text(&self.address),
+            plate_number: optional_text(&self.plate_number).map(|plate| plate.to_uppercase()),
+            is_active: self.is_active,
+            anti_passback: self.anti_passback,
+            active_at: start_of_day(active, offset)?,
+            expired_at: expired.map(|end| end_of_day(end, offset)).transpose()?,
+        })
+    }
+}
+
+fn optional_text(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+fn parse_date(text: &str) -> Result<NaiveDate, MemberInputError> {
+    NaiveDate::parse_from_str(text.trim(), DATE_FORMAT).map_err(|_| MemberInputError::InvalidDate)
+}
+
+fn date_part(time: &str) -> String {
+    timestamp::parse(time)
+        .map(|time| time.format(DATE_FORMAT).to_string())
+        .unwrap_or_default()
+}
+
+fn start_of_day(date: NaiveDate, offset: FixedOffset) -> Result<String, MemberInputError> {
+    date.and_time(NaiveTime::MIN)
+        .and_local_timezone(offset)
+        .single()
+        .map(timestamp::format)
+        .ok_or(MemberInputError::InvalidDate)
+}
+
+fn end_of_day(date: NaiveDate, offset: FixedOffset) -> Result<String, MemberInputError> {
+    (date.and_time(NaiveTime::MIN) + TimeDelta::days(1) - TimeDelta::seconds(1))
+        .and_local_timezone(offset)
+        .single()
+        .map(timestamp::format)
+        .ok_or(MemberInputError::InvalidDate)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnrollRejection {
+    AlreadyRegistered,
+    InvalidCard,
+}
+
+impl EnrollRejection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AlreadyRegistered => "ALREADY_REGISTERED",
+            Self::InvalidCard => "INVALID_CARD",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
@@ -367,6 +486,105 @@ mod tests {
             active_at: NOW.into(),
             expired_at: None,
         }
+    }
+
+    fn input() -> MemberInput {
+        MemberInput {
+            card_id: "a1:b2:c3:d4".into(),
+            name: " Budi ".into(),
+            plate_number: "b 1234 cd".into(),
+            is_active: true,
+            anti_passback: true,
+            active_date: "2026-01-01".into(),
+            expired_date: "2026-12-31".into(),
+            ..MemberInput::default()
+        }
+    }
+
+    fn offset() -> FixedOffset {
+        FixedOffset::east_opt(7 * 3600).expect("valid offset")
+    }
+
+    #[test]
+    fn converts_input_to_form() {
+        let form = input().into_form(offset()).expect("valid input");
+        assert_eq!(form.card_id, "A1B2C3D4");
+        assert_eq!(form.name, "Budi");
+        assert_eq!(form.phone, None);
+        assert_eq!(form.plate_number.as_deref(), Some("B 1234 CD"));
+        assert_eq!(form.active_at, "2026-01-01T00:00:00+07:00");
+        assert_eq!(
+            form.expired_at.as_deref(),
+            Some("2026-12-31T23:59:59+07:00")
+        );
+    }
+
+    #[test]
+    fn empty_expiry_means_no_expiry() {
+        let input = MemberInput {
+            expired_date: " ".into(),
+            ..input()
+        };
+        assert_eq!(
+            input.into_form(offset()).expect("valid input").expired_at,
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_empty_name() {
+        let input = MemberInput {
+            name: "  ".into(),
+            ..input()
+        };
+        assert_eq!(
+            input.into_form(offset()).err(),
+            Some(MemberInputError::EmptyName)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_card() {
+        let input = MemberInput {
+            card_id: "XYZ".into(),
+            ..input()
+        };
+        assert_eq!(
+            input.into_form(offset()).err(),
+            Some(MemberInputError::InvalidCard)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_date() {
+        let input = MemberInput {
+            active_date: "01-01-2026".into(),
+            ..input()
+        };
+        assert_eq!(
+            input.into_form(offset()).err(),
+            Some(MemberInputError::InvalidDate)
+        );
+    }
+
+    #[test]
+    fn rejects_expiry_before_start() {
+        let input = MemberInput {
+            expired_date: "2025-12-31".into(),
+            ..input()
+        };
+        assert_eq!(
+            input.into_form(offset()).err(),
+            Some(MemberInputError::ExpiryBeforeStart)
+        );
+    }
+
+    #[test]
+    fn member_round_trips_to_input() {
+        let restored = MemberInput::from_member(&member());
+        assert_eq!(restored.active_date, "2026-01-01");
+        assert_eq!(restored.expired_date, "2026-12-31");
+        assert_eq!(restored.plate_number, "B 1234 CD");
     }
 
     #[tokio::test]

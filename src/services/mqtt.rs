@@ -7,7 +7,9 @@ use rumqttc::{AsyncClient, Event, EventLoop, MqttOptions, Packet, QoS};
 use rumqttd::{Broker, Config, ConnectionSettings, RouterConfig, ServerSettings};
 use tokio::sync::mpsc;
 
-use super::mqtt_message::{Command, Incoming, SUBSCRIPTIONS, command_topic, parse_incoming};
+use super::mqtt_message::{
+    Command, Incoming, Outgoing, SUBSCRIPTIONS, command_topic, parse_incoming,
+};
 
 const CLIENT_ID: &str = "parkir-app";
 const LOCALHOST: &str = "127.0.0.1";
@@ -36,6 +38,16 @@ impl MqttPublisher {
             .await?;
         Ok(())
     }
+}
+
+pub fn spawn_sender(publisher: MqttPublisher, mut outbox: mpsc::UnboundedReceiver<Outgoing>) {
+    tokio::spawn(async move {
+        while let Some(outgoing) = outbox.recv().await {
+            if let Err(error) = publisher.send(&outgoing.device_sn, &outgoing.command).await {
+                eprintln!("mqtt send to {} failed: {error}", outgoing.device_sn);
+            }
+        }
+    });
 }
 
 pub fn start_broker(port: u16) -> JoinHandle<()> {
