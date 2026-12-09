@@ -1,0 +1,70 @@
+erDiagram
+    users {
+        INTEGER user_id PK
+        TEXT username UK
+        TEXT password_hash
+        TEXT created_at
+    }
+
+    settings {
+        TEXT key PK
+        TEXT value
+    }
+
+    gates {
+        INTEGER gate_id PK
+        TEXT gate_name UK
+        TEXT gate_sn UK
+        TEXT device_sn
+        TEXT gate_type
+        INTEGER is_active
+    }
+
+    members {
+        INTEGER member_id PK
+        TEXT card_id UK
+        TEXT name
+        TEXT phone
+        TEXT address
+        TEXT plate_number
+        INTEGER is_active
+        INTEGER anti_passback
+        TEXT active_at
+        TEXT expired_at
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    access_logs {
+        INTEGER log_id PK
+        INTEGER gate_id FK
+        TEXT card_id
+        INTEGER member_id FK
+        INTEGER user_id FK
+        TEXT source
+        TEXT result
+        TEXT reason
+        TEXT gate_status
+        TEXT scanned_at
+        TEXT passed_at
+    }
+
+    transactions {
+        INTEGER trx_id PK
+        INTEGER member_id FK
+        INTEGER in_gate_id FK
+        INTEGER out_gate_id FK
+        INTEGER in_log_id FK
+        INTEGER out_log_id FK
+        TEXT in_time
+        TEXT out_time
+    }
+
+    gates ||--o{ access_logs : "gate_id"
+    members |o--o{ access_logs : "member_id"
+    users |o--o{ access_logs : "user_id"
+    members ||--o{ transactions : "member_id"
+    gates ||--o{ transactions : "in_gate_id"
+    gates |o--o{ transactions : "out_gate_id"
+    access_logs ||--o| transactions : "in_log_id"
+    access_logs |o--o| transactions : "out_log_id"
