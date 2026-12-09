@@ -23,7 +23,6 @@ pub struct Passage<'a> {
     pub time: &'a str,
 }
 
-// Idempoten: dipanggil ulang saat `passed` datang setelah `timeout`.
 pub async fn record_passage(
     conn: &mut SqliteConnection,
     passage: Passage<'_>,
@@ -57,7 +56,6 @@ async fn record_entry(
     if exists_for_in_log(&mut *conn, passage.log_id).await? {
         return Ok(());
     }
-    // Hanya terjadi tanpa anti-passback.
     if let Some(open) = find_open_by_member(&mut *conn, passage.member_id).await? {
         close(&mut *conn, open.trx_id, None, None, passage.time).await?;
     }

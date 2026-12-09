@@ -81,7 +81,6 @@ async fn run_event_loop(
     }
 }
 
-// Subscribe ulang setiap ConnAck karena sesi bersih hilang saat reconnect.
 async fn subscribe_all(client: &AsyncClient) {
     for topic in SUBSCRIPTIONS {
         if let Err(error) = client.subscribe(topic, QoS::AtMostOnce).await {

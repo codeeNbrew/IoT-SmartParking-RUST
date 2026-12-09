@@ -62,7 +62,6 @@ pub struct PassbackState {
 }
 
 impl Member {
-    // Gagal parse dianggap tidak valid agar gate tetap tertutup.
     fn has_started(&self, now: DateTime<FixedOffset>) -> bool {
         timestamp::parse(&self.active_at).is_some_and(|start| now >= start)
     }

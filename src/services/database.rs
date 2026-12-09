@@ -35,7 +35,6 @@ pub async fn open(path: &Path) -> Result<SqlitePool, DatabaseError> {
     Ok(pool)
 }
 
-// Folder instalasi di Program Files tidak bisa ditulis, jadi database disimpan di data user.
 pub fn default_path() -> PathBuf {
     data_dir().join(APP_DIR).join(DATABASE_FILE)
 }
