@@ -12,6 +12,15 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
+argon2 = "0.6"
+thiserror = "2"
 
 [build-dependencies]
 slint-build = "1.19"
+
+# Argon2 sangat lambat di build debug.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
