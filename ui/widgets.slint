@@ -1,0 +1,515 @@
+import { Theme } from "theme.slint";
+
+export struct Column {
+    title: string,
+    stretch: float,
+}
+
+export component Card inherits Rectangle {
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: 8px;
+    clip: true;
+}
+
+export component Heading inherits Text {
+    font-size: 16px;
+    font-weight: 600;
+    color: Theme.text;
+}
+
+export component PageTitle inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    horizontal-stretch: 1;
+    spacing: 4px;
+    alignment: end;
+    Text {
+        text: root.title;
+        font-size: 24px;
+        font-weight: 700;
+        color: Theme.text;
+    }
+    Text {
+        text: root.subtitle;
+        font-size: 13px;
+        color: Theme.muted;
+    }
+}
+
+export component Caption inherits Text {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    color: Theme.muted;
+}
+
+export component Dot inherits Rectangle {
+    in property <length> size: 8px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+}
+
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    callback clicked();
+    height: 44px;
+    min-width: label.preferred-width + 32px;
+    preferred-width: label.preferred-width + 36px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    border-width: primary ? 0 : 1px;
+    border-color: Theme.control-border;
+    background: primary ? (touch.has-hover && enabled ? Theme.accent-hover : Theme.accent) : (touch.has-hover && enabled ? Theme.surface-2 : transparent);
+    opacity: enabled ? 1 : 0.45;
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.primary ? #FFFFFF : Theme.text;
+        font-size: root.font-size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Input inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text <=> input.text;
+    in property <bool> mono;
+    in property <bool> password;
+    in property <bool> enabled: true;
+    callback accepted();
+    callback edited();
+    height: 44px;
+    min-width: 72px;
+    border-radius: 6px;
+    background: Theme.ground;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    opacity: enabled ? 1 : 0.6;
+    clip: true;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        text: root.placeholder;
+        visible: input.text == "";
+        color: Theme.placeholder;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        enabled: root.enabled;
+        color: Theme.text;
+        font-size: 14px;
+        font-family: root.mono ? Theme.mono : Theme.sans;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.password ? InputType.password : InputType.text;
+        selection-background-color: #2F6FED99;
+        selection-foreground-color: #FFFFFF;
+        accepted => {
+            root.accepted();
+        }
+        edited => {
+            root.edited();
+        }
+    }
+}
+
+export component FieldLabel inherits Text {
+    font-size: 12px;
+    font-weight: 500;
+    color: #B8C2D0;
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <string> placeholder;
+    in-out property <string> text;
+    in property <bool> mono;
+    in property <bool> password;
+    in property <bool> enabled: true;
+    callback accepted();
+    callback edited();
+    spacing: 6px;
+    FieldLabel {
+        text: root.label;
+    }
+    Input {
+        text <=> root.text;
+        placeholder: root.placeholder;
+        mono: root.mono;
+        password: root.password;
+        enabled: root.enabled;
+        accepted => {
+            root.accepted();
+        }
+        edited => {
+            root.edited();
+        }
+    }
+    if root.hint != "": Text {
+        text: root.hint;
+        font-size: 12px;
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+}
+
+export component Select inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    in property <bool> enabled: true;
+    callback selected(int);
+    height: 44px;
+    min-width: 120px;
+    border-radius: 6px;
+    background: Theme.ground;
+    border-width: 1px;
+    border-color: touch.has-hover && enabled ? Theme.control-border : Theme.input-border;
+    opacity: enabled ? 1 : 0.6;
+    Text {
+        x: 12px;
+        width: parent.width - 44px;
+        height: 100%;
+        text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "Pilih";
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Path {
+        x: parent.width - 30px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M6 9l6 6 6-6";
+        stroke: Theme.muted;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    touch := TouchArea {
+        enabled: root.enabled && root.model.length > 0;
+        mouse-cursor: pointer;
+        clicked => {
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        height: root.model.length * 36px + 10px;
+        Rectangle {
+            background: Theme.surface-2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 4px;
+                for item[index] in root.model: Rectangle {
+                    height: 36px;
+                    border-radius: 4px;
+                    background: option.has-hover ? Theme.nav-active : transparent;
+                    Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        text: item;
+                        color: index == root.current-index ? Theme.link : Theme.text;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    option := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.current-index = index;
+                            root.selected(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Check inherits HorizontalLayout {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: 8px;
+    alignment: start;
+    height: 44px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            background: root.checked ? Theme.accent : transparent;
+            border-width: root.checked ? 0 : 1.5px;
+            border-color: #5A6678;
+            Path {
+                width: 14px;
+                height: 14px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M5 12.5l4.5 4.5L19 7.5";
+                stroke: #FFFFFF;
+                stroke-width: 3px;
+                fill: transparent;
+                visible: root.checked;
+            }
+        }
+    }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    in property <bool> strong;
+    width: label.preferred-width + 16px;
+    height: label.preferred-height + 6px;
+    border-radius: 4px;
+    background: Theme.tone-bg(tone);
+    label := Text {
+        text: root.text;
+        color: Theme.tone-fg(root.tone);
+        font-size: root.strong ? 11px : 12px;
+        font-weight: root.strong ? 700 : 600;
+        letter-spacing: root.strong ? 0.6px : 0;
+    }
+}
+
+export component TypeBadge inherits Badge {
+    in property <bool> is-in;
+    text: is-in ? "IN" : "OUT";
+    tone: is-in ? 4 : 3;
+    strong: true;
+}
+
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    background: Theme.tone-bg(tone);
+    border-width: 1px;
+    border-color: Theme.tone-border(tone);
+    border-radius: 6px;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Path {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - 16px) / 2;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 8v5 M12 16v0.5";
+            stroke: Theme.tone-fg(root.tone);
+            stroke-width: 2px;
+            fill: transparent;
+        }
+        Text {
+            text: root.text;
+            color: Theme.tone-fg(root.tone);
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StatTile inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <string> note;
+    in property <color> value-color: Theme.text;
+    VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 18px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: Theme.muted;
+        }
+        Text {
+            text: root.value;
+            font-size: 32px;
+            font-weight: 700;
+            color: root.value-color;
+        }
+        if root.note != "": Text {
+            text: root.note;
+            font-size: 12px;
+            color: Theme.muted;
+            overflow: elide;
+        }
+    }
+}
+
+export component SummaryTile inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text;
+    HorizontalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            font-size: 24px;
+            font-weight: 700;
+            color: root.value-color;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TableHead inherits Rectangle {
+    in property <[Column]> columns;
+    height: 40px;
+    background: Theme.surface;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        for column in root.columns: Text {
+            horizontal-stretch: column.stretch;
+            min-width: 0;
+            preferred-width: 0;
+            text: column.title;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: Theme.muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border-strong;
+    }
+}
+
+export component TableRow inherits Rectangle {
+    in property <bool> highlighted;
+    in property <bool> clickable;
+    callback clicked();
+    height: 44px;
+    background: highlighted ? Theme.row-highlight : (touch.has-hover && clickable ? Theme.row-hover : transparent);
+    touch := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        @children
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+export component Cell inherits Rectangle {
+    in property <string> text;
+    in property <float> stretch: 1;
+    in property <bool> mono;
+    in property <bool> strong;
+    in property <color> tint: Theme.cell;
+    horizontal-stretch: stretch;
+    min-width: 0;
+    preferred-width: 0;
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.tint;
+        font-family: root.mono ? Theme.mono : Theme.sans;
+        font-size: 13px;
+        font-weight: root.strong ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component BadgeCell inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    in property <bool> strong;
+    in property <float> stretch: 1;
+    horizontal-stretch: stretch;
+    min-width: 0;
+    preferred-width: 0;
+    Badge {
+        x: 0;
+        text: root.text;
+        tone: root.tone;
+        strong: root.strong;
+    }
+}
+
+export component EmptyRow inherits Text {
+    height: 64px;
+    font-size: 13px;
+    color: Theme.muted;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}

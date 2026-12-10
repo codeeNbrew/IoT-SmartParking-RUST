@@ -1,5 +1,6 @@
 use sqlx::SqliteExecutor;
 
+use super::gate::GateType;
 use super::member::DenyReason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
@@ -87,6 +88,75 @@ pub struct LogEntry {
     pub reason: Option<DenyReason>,
     pub gate_status: Option<GateStatus>,
     pub scanned_at: String,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct GateActivity {
+    pub scanned_at: String,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ScanDetail {
+    pub gate_name: String,
+    pub gate_type: GateType,
+    pub card_id: Option<String>,
+    pub result: AccessResult,
+    pub reason: Option<DenyReason>,
+    pub gate_status: Option<GateStatus>,
+    pub scanned_at: String,
+    pub member_id: Option<i64>,
+    pub member_name: Option<String>,
+    pub plate_number: Option<String>,
+    pub phone: Option<String>,
+    pub expired_at: Option<String>,
+    pub member_active: Option<bool>,
+    pub anti_passback: Option<bool>,
+}
+
+pub async fn latest_for_gate(
+    executor: impl SqliteExecutor<'_>,
+    gate_id: i64,
+) -> Result<Option<GateActivity>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT scanned_at FROM access_logs
+         WHERE gate_id = ? ORDER BY log_id DESC LIMIT 1",
+    )
+    .bind(gate_id)
+    .fetch_optional(executor)
+    .await
+}
+
+pub async fn latest_scan(
+    executor: impl SqliteExecutor<'_>,
+) -> Result<Option<ScanDetail>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT g.gate_name, g.gate_type, l.card_id, l.result, l.reason, l.gate_status, l.scanned_at,
+                l.member_id, m.name AS member_name, m.plate_number, m.phone, m.expired_at,
+                m.is_active AS member_active, m.anti_passback
+         FROM access_logs l
+         JOIN gates g ON g.gate_id = l.gate_id
+         LEFT JOIN members m ON m.member_id = l.member_id
+         WHERE l.source = 'SCAN'
+         ORDER BY l.log_id DESC
+         LIMIT 1",
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub async fn count_denied(
+    executor: impl SqliteExecutor<'_>,
+    from: &str,
+    until: &str,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM access_logs
+         WHERE result = 'DENIED' AND scanned_at >= ? AND scanned_at < ?",
+    )
+    .bind(from)
+    .bind(until)
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn list_recent(
@@ -247,5 +317,29 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].gate_name, "Gate Masuk 1");
         assert_eq!(entries[0].member_name, None);
+    }
+
+    #[tokio::test]
+    async fn reports_latest_scan_and_denied_count() {
+        let pool = memory_pool().await;
+        insert(&pool, &denied_log()).await.expect("insert log");
+        let scan = latest_scan(&pool)
+            .await
+            .expect("query")
+            .expect("scan exists");
+        assert_eq!(scan.reason, Some(DenyReason::NotRegistered));
+        let activity = latest_for_gate(&pool, 1)
+            .await
+            .expect("query")
+            .expect("activity");
+        assert!(activity.scanned_at.starts_with("2026-12-09"));
+        let denied = count_denied(
+            &pool,
+            "2026-12-09T00:00:00+07:00",
+            "2026-12-10T00:00:00+07:00",
+        )
+        .await
+        .expect("count");
+        assert_eq!(denied, 1);
     }
 }

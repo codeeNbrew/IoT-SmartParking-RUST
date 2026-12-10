@@ -1,6 +1,7 @@
 use sqlx::{SqliteConnection, SqliteExecutor};
 
 use super::gate::GateType;
+use super::timestamp;
 
 #[allow(dead_code)]
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -92,12 +93,73 @@ pub struct TransactionEntry {
     pub out_time: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SessionFilter {
+    #[default]
+    All,
+    Inside,
+    Exited,
+}
+
+impl SessionFilter {
+    fn code(self) -> i64 {
+        match self {
+            Self::All => 0,
+            Self::Inside => 1,
+            Self::Exited => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TransactionQuery {
+    pub keyword: String,
+    pub from: Option<String>,
+    pub until: Option<String>,
+    pub status: SessionFilter,
+    pub limit: i64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PeriodSummary {
+    pub total: usize,
+    pub inside: usize,
+    pub average_minutes: Option<i64>,
+}
+
+impl TransactionEntry {
+    pub fn duration_minutes(&self, now: &str) -> Option<i64> {
+        timestamp::minutes_between(&self.in_time, self.out_time.as_deref().unwrap_or(now))
+    }
+}
+
+pub fn summarize(entries: &[TransactionEntry]) -> PeriodSummary {
+    let closed: Vec<i64> = entries
+        .iter()
+        .filter_map(|entry| {
+            let out_time = entry.out_time.as_deref()?;
+            timestamp::minutes_between(&entry.in_time, out_time)
+        })
+        .collect();
+    let average_minutes = i64::try_from(closed.len())
+        .ok()
+        .filter(|count| *count > 0)
+        .map(|count| closed.iter().sum::<i64>() / count);
+    PeriodSummary {
+        total: entries.len(),
+        inside: entries
+            .iter()
+            .filter(|entry| entry.out_time.is_none())
+            .count(),
+        average_minutes,
+    }
+}
+
 pub async fn search(
     executor: impl SqliteExecutor<'_>,
-    keyword: &str,
-    limit: i64,
+    query: &TransactionQuery,
 ) -> Result<Vec<TransactionEntry>, sqlx::Error> {
-    let pattern = format!("%{}%", keyword.trim());
+    let pattern = format!("%{}%", query.keyword.trim());
     sqlx::query_as(
         "SELECT m.name AS member_name, m.card_id, m.plate_number,
                 gi.gate_name AS in_gate_name, go.gate_name AS out_gate_name,
@@ -106,13 +168,52 @@ pub async fn search(
          JOIN members m ON m.member_id = t.member_id
          JOIN gates gi ON gi.gate_id = t.in_gate_id
          LEFT JOIN gates go ON go.gate_id = t.out_gate_id
-         WHERE m.name LIKE ?1 OR m.card_id LIKE ?1 OR m.plate_number LIKE ?1
+         WHERE (m.name LIKE ?1 OR m.card_id LIKE ?1 OR m.plate_number LIKE ?1)
+           AND (?2 IS NULL OR t.in_time >= ?2)
+           AND (?3 IS NULL OR t.in_time < ?3)
+           AND (?4 = 0 OR (?4 = 1 AND t.out_time IS NULL) OR (?4 = 2 AND t.out_time IS NOT NULL))
          ORDER BY t.trx_id DESC
-         LIMIT ?2",
+         LIMIT ?5",
     )
     .bind(pattern)
-    .bind(limit)
+    .bind(&query.from)
+    .bind(&query.until)
+    .bind(query.status.code())
+    .bind(query.limit)
     .fetch_all(executor)
+    .await
+}
+
+pub async fn count_open(executor: impl SqliteExecutor<'_>) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE out_time IS NULL")
+        .fetch_one(executor)
+        .await
+}
+
+pub async fn count_entries(
+    executor: impl SqliteExecutor<'_>,
+    from: &str,
+    until: &str,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE in_time >= ? AND in_time < ?")
+        .bind(from)
+        .bind(until)
+        .fetch_one(executor)
+        .await
+}
+
+pub async fn count_exits(
+    executor: impl SqliteExecutor<'_>,
+    from: &str,
+    until: &str,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM transactions
+         WHERE out_gate_id IS NOT NULL AND out_time >= ? AND out_time < ?",
+    )
+    .bind(from)
+    .bind(until)
+    .fetch_one(executor)
     .await
 }
 
@@ -350,9 +451,88 @@ mod tests {
         let pool = memory_pool().await;
         let member_id = add_member(&pool).await;
         enter(&pool, member_id).await;
-        let entries = search(&pool, "budi", 10).await.expect("search sessions");
+        let query = TransactionQuery {
+            keyword: "budi".into(),
+            limit: 10,
+            ..TransactionQuery::default()
+        };
+        let entries = search(&pool, &query).await.expect("search sessions");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].in_gate_name, "Gate Masuk 1");
         assert_eq!(entries[0].out_time, None);
+    }
+
+    #[tokio::test]
+    async fn filters_sessions_by_status_and_date() {
+        let pool = memory_pool().await;
+        let member_id = add_member(&pool).await;
+        enter(&pool, member_id).await;
+        let query = |status, from: Option<&str>| TransactionQuery {
+            from: from.map(str::to_owned),
+            until: Some("2026-12-10T00:00:00+07:00".into()),
+            status,
+            limit: 10,
+            ..TransactionQuery::default()
+        };
+        let inside = search(&pool, &query(SessionFilter::Inside, None))
+            .await
+            .expect("search");
+        let exited = search(&pool, &query(SessionFilter::Exited, None))
+            .await
+            .expect("search");
+        let later = query(SessionFilter::All, Some("2026-12-09T12:00:00+07:00"));
+        assert_eq!(inside.len(), 1);
+        assert!(exited.is_empty());
+        assert!(search(&pool, &later).await.expect("search").is_empty());
+    }
+
+    #[tokio::test]
+    async fn counts_daily_activity() {
+        let pool = memory_pool().await;
+        let member_id = add_member(&pool).await;
+        enter(&pool, member_id).await;
+        exit(&pool, member_id).await;
+        let from = "2026-12-09T00:00:00+07:00";
+        let until = "2026-12-10T00:00:00+07:00";
+        assert_eq!(count_entries(&pool, from, until).await.ok(), Some(1));
+        assert_eq!(count_exits(&pool, from, until).await.ok(), Some(1));
+        assert_eq!(count_open(&pool).await.ok(), Some(0));
+    }
+
+    fn entry(in_time: &str, out_time: Option<&str>) -> TransactionEntry {
+        TransactionEntry {
+            member_name: "Budi".into(),
+            card_id: "A1B2C3D4".into(),
+            plate_number: None,
+            in_gate_name: "Gate Masuk 1".into(),
+            out_gate_name: None,
+            in_time: in_time.into(),
+            out_time: out_time.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn summarizes_period() {
+        let entries = [
+            entry(
+                "2026-12-10T08:00:00+07:00",
+                Some("2026-12-10T09:00:00+07:00"),
+            ),
+            entry(
+                "2026-12-10T10:00:00+07:00",
+                Some("2026-12-10T13:00:00+07:00"),
+            ),
+            entry("2026-12-10T11:00:00+07:00", None),
+        ];
+        let summary = summarize(&entries);
+        assert_eq!(summary.total, 3);
+        assert_eq!(summary.inside, 1);
+        assert_eq!(summary.average_minutes, Some(120));
+    }
+
+    #[test]
+    fn open_session_duration_runs_until_now() {
+        let open = entry("2026-12-10T08:00:00+07:00", None);
+        assert_eq!(open.duration_minutes("2026-12-10T08:45:00+07:00"), Some(45));
     }
 }

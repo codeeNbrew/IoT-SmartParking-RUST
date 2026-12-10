@@ -1,4 +1,5 @@
 pub mod auth_controller;
+pub mod dashboard_controller;
 pub mod enroll_controller;
 pub mod gate_controller;
 pub mod member_controller;

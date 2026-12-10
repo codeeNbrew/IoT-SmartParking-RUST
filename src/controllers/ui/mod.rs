@@ -1,34 +1,45 @@
 mod auth;
+mod dashboard;
 mod format;
 mod member;
-mod monitor;
 mod settings;
 mod transaction;
 
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
-use slint::{ComponentHandle, ModelRc, SharedString, StandardListViewItem, VecModel, Weak};
+use chrono::FixedOffset;
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
-use crate::MainWindow;
+use crate::models::access_log::GateActivity;
 use crate::models::gate::Gate;
+use crate::models::timestamp;
+use crate::{AppState, MainWindow};
 
 use super::gate_controller::DeviceStatus;
 use super::{AppContext, AppEvent};
 
+const CLOCK_TICK: Duration = Duration::from_secs(1);
+const PAGE_DASHBOARD: i32 = 0;
+const PAGE_MEMBER: i32 = 1;
+const PAGE_TRANSACTION: i32 = 2;
+
 #[derive(Default)]
 struct Session {
     user_id: Option<i64>,
+    offset: Option<FixedOffset>,
     member_ids: Vec<i64>,
     selected_member: Option<i64>,
     member_keyword: String,
-    transaction_keyword: String,
     gates: Vec<Gate>,
     selected_gate: Option<i64>,
     devices: BTreeMap<String, DeviceStatus>,
+    gate_activity: Vec<(Gate, Option<GateActivity>)>,
+    scan_member: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -83,19 +94,58 @@ pub fn bind(
     runtime: Handle,
     events: mpsc::UnboundedReceiver<AppEvent>,
     broker: String,
-) {
+) -> Timer {
     let ui = Ui {
         window: window.as_weak(),
         ctx,
         runtime,
         session: Arc::default(),
     };
+    let app = window.global::<AppState>();
+    app.set_broker(broker.into());
+    {
+        let ui = ui.clone();
+        app.on_page_changed(move |page| show_page(&ui, page));
+    }
     auth::bind(&ui, window);
-    monitor::bind(&ui, window, broker);
+    dashboard::bind(&ui, window);
     member::bind(&ui, window);
     transaction::bind(&ui, window);
     settings::bind(&ui, window);
+    settings::load(&ui);
+    let clock = start_clock(&ui);
     listen(ui, events);
+    clock
+}
+
+fn start_clock(ui: &Ui) -> Timer {
+    let timer = Timer::default();
+    let ui = ui.clone();
+    timer.start(TimerMode::Repeated, CLOCK_TICK, move || tick(&ui));
+    timer
+}
+
+fn tick(ui: &Ui) {
+    let Some(offset) = ui.session().offset else {
+        return;
+    };
+    let Some(window) = ui.window.upgrade() else {
+        return;
+    };
+    let line = format::clock_line(timestamp::now(offset));
+    let app = window.global::<AppState>();
+    if app.get_clock() != line.as_str() {
+        app.set_clock(line.into());
+    }
+}
+
+fn show_page(ui: &Ui, page: i32) {
+    match page {
+        PAGE_DASHBOARD => dashboard::refresh(ui),
+        PAGE_MEMBER => member::refresh(ui),
+        PAGE_TRANSACTION => transaction::refresh(ui),
+        _ => {}
+    }
 }
 
 fn listen(ui: Ui, mut events: mpsc::UnboundedReceiver<AppEvent>) {
@@ -109,38 +159,31 @@ fn listen(ui: Ui, mut events: mpsc::UnboundedReceiver<AppEvent>) {
 
 fn handle_event(ui: &Ui, event: AppEvent) {
     match event {
-        AppEvent::BrokerConnected(connected) => monitor::show_broker(ui, connected),
+        AppEvent::BrokerConnected(connected) => ui.update(move |window| {
+            window.global::<AppState>().set_broker_connected(connected);
+        }),
         AppEvent::LogsChanged => {
-            monitor::refresh_logs(ui);
+            dashboard::refresh(ui);
             transaction::refresh(ui);
         }
-        AppEvent::DeviceStatus(status) => monitor::update_device(ui, status),
+        AppEvent::DeviceStatus(status) => dashboard::update_device(ui, status),
         AppEvent::Enroll(update) => member::show_enroll(ui, update),
     }
 }
 
 fn load_all(ui: &Ui) {
-    monitor::refresh_logs(ui);
-    settings::refresh_gates(ui);
     settings::load(ui);
+    settings::refresh_gates(ui);
+    dashboard::refresh(ui);
     member::refresh(ui);
     member::new_member(ui);
-    transaction::refresh(ui);
+    transaction::reset(ui);
 }
 
-fn table(rows: Vec<Vec<String>>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let rows: Vec<ModelRc<StandardListViewItem>> = rows
-        .into_iter()
-        .map(|cells| {
-            let items: Vec<StandardListViewItem> =
-                cells.iter().map(|cell| cell.as_str().into()).collect();
-            ModelRc::new(VecModel::from(items))
-        })
-        .collect();
-    ModelRc::new(VecModel::from(rows))
+fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items))
 }
 
 fn strings(items: Vec<String>) -> ModelRc<SharedString> {
-    let items: Vec<SharedString> = items.into_iter().map(SharedString::from).collect();
-    ModelRc::new(VecModel::from(items))
+    model(items.into_iter().map(SharedString::from).collect())
 }

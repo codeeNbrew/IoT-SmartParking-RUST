@@ -1,9 +1,25 @@
-import { Button, CheckBox, ComboBox, GroupBox, LineEdit, StandardTableView, VerticalBox, HorizontalBox, GridBox } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppButton, Banner, BadgeCell, Card, Cell, Check, Column, EmptyRow, Field, FieldLabel, Heading, Input, PageTitle, Select, TableHead, TableRow } from "widgets.slint";
+
+export struct MemberRow {
+    name: string,
+    card: string,
+    plate: string,
+    status: string,
+    tone: int,
+    expiry: string,
+    passback: string,
+}
 
 export global MemberState {
-    in property <[[StandardListViewItem]]> rows;
+    in property <[MemberRow]> rows;
+    in property <string> summary;
+    in-out property <int> selected-row: -1;
     in property <[string]> gates;
+    in-out property <int> enroll-gate: 0;
     in-out property <bool> editing;
+    in property <string> updated;
     in-out property <string> card-id;
     in-out property <string> name;
     in-out property <string> phone;
@@ -14,7 +30,10 @@ export global MemberState {
     in-out property <string> active-date;
     in-out property <string> expired-date;
     in property <bool> enrolling;
+    in property <string> enroll-gate-name;
+    in-out property <int> enroll-remaining;
     in property <string> enroll-status;
+    in property <int> enroll-tone;
     in property <string> message;
     in property <bool> message-error;
     callback search(string);
@@ -25,145 +44,306 @@ export global MemberState {
     callback cancel-enroll();
 }
 
-export component MemberView inherits HorizontalBox {
-    VerticalBox {
-        padding: 0;
-        HorizontalLayout {
+component EnrollCard inherits Card {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Heading {
+            text: "Baca kartu dari gate";
+        }
+        VerticalLayout {
             spacing: 6px;
-            keyword := LineEdit {
-                placeholder-text: "Cari nama, kartu, atau plat nomor";
-                accepted => {
-                    MemberState.search(keyword.text);
+            FieldLabel {
+                text: "Gate pembaca";
+            }
+            Select {
+                model: MemberState.gates;
+                current-index <=> MemberState.enroll-gate;
+                enabled: !MemberState.enrolling;
+            }
+        }
+        if MemberState.enrolling: Rectangle {
+            background: Theme.tone-bg(4);
+            border-width: 1px;
+            border-color: Theme.tone-border(4);
+            border-radius: 6px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                Path {
+                    width: 20px;
+                    height: 20px;
+                    y: (parent.height - 20px) / 2;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M7 10h4 M7 14h2";
+                    stroke: Theme.link;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: "Tempelkan kartu di " + MemberState.enroll-gate-name;
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: #B5CFFF;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "Sisa waktu " + MemberState.enroll-remaining + " detik";
+                        font-size: 12px;
+                        color: Theme.muted;
+                    }
+                }
+                AppButton {
+                    text: "Batal";
+                    font-size: 13px;
+                    clicked => {
+                        MemberState.cancel-enroll();
+                    }
                 }
             }
-            Button {
-                text: "Cari";
-                clicked => {
-                    MemberState.search(keyword.text);
+        }
+        if !MemberState.enrolling: AppButton {
+            text: "Mulai baca kartu";
+            horizontal-stretch: 1;
+            enabled: MemberState.gates.length > 0;
+            clicked => {
+                MemberState.start-enroll(MemberState.enroll-gate);
+            }
+        }
+        if !MemberState.enrolling && MemberState.enroll-status != "": Banner {
+            text: MemberState.enroll-status;
+            tone: MemberState.enroll-tone;
+        }
+    }
+    Timer {
+        interval: 1s;
+        running: MemberState.enrolling && MemberState.enroll-remaining > 0;
+        triggered => {
+            MemberState.enroll-remaining -= 1;
+        }
+    }
+}
+
+component MemberForm inherits Card {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            Heading {
+                text: MemberState.editing ? "Ubah member" : "Member baru";
+            }
+            if MemberState.editing && MemberState.updated != "": Text {
+                text: "Diperbarui " + MemberState.updated;
+                font-size: 12px;
+                color: Theme.muted;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            FieldLabel {
+                text: "ID kartu";
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Input {
+                    text <=> MemberState.card-id;
+                    mono: true;
+                    placeholder: "Contoh A1B2C3D4";
+                }
+                AppButton {
+                    text: "Baca kartu";
+                    font-size: 13px;
+                    enabled: !MemberState.enrolling && MemberState.gates.length > 0;
+                    clicked => {
+                        MemberState.start-enroll(MemberState.enroll-gate);
+                    }
                 }
             }
-            Button {
-                text: "Member Baru";
+        }
+        Field {
+            label: "Nama";
+            text <=> MemberState.name;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: "Telepon";
+                text <=> MemberState.phone;
+            }
+            Field {
+                label: "Plat nomor";
+                text <=> MemberState.plate-number;
+            }
+        }
+        Field {
+            label: "Alamat";
+            text <=> MemberState.address;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: "Mulai berlaku";
+                placeholder: "YYYY-MM-DD";
+                text <=> MemberState.active-date;
+            }
+            Field {
+                label: "Berlaku sampai";
+                placeholder: "kosong = tanpa batas";
+                text <=> MemberState.expired-date;
+            }
+        }
+        HorizontalLayout {
+            spacing: 20px;
+            alignment: start;
+            Check {
+                text: "Aktif";
+                checked <=> MemberState.is-active;
+            }
+            Check {
+                text: "Anti-passback";
+                checked <=> MemberState.anti-passback;
+            }
+        }
+        if MemberState.message != "": Banner {
+            text: MemberState.message;
+            tone: MemberState.message-error ? 5 : 1;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            AppButton {
+                text: "Simpan";
+                primary: true;
+                horizontal-stretch: 1;
                 clicked => {
-                    table.current-row = -1;
+                    MemberState.save();
+                }
+            }
+            AppButton {
+                text: "Batal";
+                clicked => {
+                    MemberState.selected-row = -1;
                     MemberState.new-member();
                 }
             }
         }
-        table := StandardTableView {
-            columns: [
-                { title: "Nama" },
-                { title: "Kartu" },
-                { title: "Plat" },
-                { title: "Aktif" },
-                { title: "Berlaku Sampai" },
-            ];
-            rows: MemberState.rows;
-            current-row-changed(row) => {
-                MemberState.select(row);
+    }
+}
+
+export component MemberView inherits VerticalLayout {
+    property <[Column]> columns: [
+        { title: "NAMA", stretch: 24 },
+        { title: "KARTU", stretch: 16 },
+        { title: "PLAT", stretch: 16 },
+        { title: "STATUS", stretch: 14 },
+        { title: "BERLAKU SAMPAI", stretch: 16 },
+        { title: "ANTI-PASSBACK", stretch: 14 },
+    ];
+    padding-top: 28px;
+    padding-bottom: 28px;
+    padding-left: 32px;
+    padding-right: 32px;
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 8px;
+        PageTitle {
+            title: "Member";
+            subtitle: MemberState.summary;
+        }
+        VerticalLayout {
+            alignment: end;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                keyword := Input {
+                    width: 320px;
+                    placeholder: "Cari nama, kartu, atau plat nomor";
+                    edited => {
+                        MemberState.search(keyword.text);
+                    }
+                    accepted => {
+                        MemberState.search(keyword.text);
+                    }
+                }
+                AppButton {
+                    text: "+ Member baru";
+                    primary: true;
+                    clicked => {
+                        MemberState.selected-row = -1;
+                        MemberState.new-member();
+                    }
+                }
             }
         }
     }
-    VerticalBox {
-        width: 380px;
-        padding: 0;
-        GroupBox {
-            title: MemberState.editing ? "Ubah Member" : "Member Baru";
-            GridBox {
-                padding: 0;
-                Row {
-                    Text { text: "ID Kartu"; vertical-alignment: center; }
-                    LineEdit { text <=> MemberState.card-id; }
-                }
-                Row {
-                    Text { text: "Nama"; vertical-alignment: center; }
-                    LineEdit { text <=> MemberState.name; }
-                }
-                Row {
-                    Text { text: "Telepon"; vertical-alignment: center; }
-                    LineEdit { text <=> MemberState.phone; }
-                }
-                Row {
-                    Text { text: "Alamat"; vertical-alignment: center; }
-                    LineEdit { text <=> MemberState.address; }
-                }
-                Row {
-                    Text { text: "Plat Nomor"; vertical-alignment: center; }
-                    LineEdit { text <=> MemberState.plate-number; }
-                }
-                Row {
-                    Text { text: "Mulai"; vertical-alignment: center; }
-                    LineEdit {
-                        text <=> MemberState.active-date;
-                        placeholder-text: "YYYY-MM-DD";
-                    }
-                }
-                Row {
-                    Text { text: "Berakhir"; vertical-alignment: center; }
-                    LineEdit {
-                        text <=> MemberState.expired-date;
-                        placeholder-text: "YYYY-MM-DD, kosong = tanpa batas";
-                    }
-                }
-                Row {
-                    CheckBox {
-                        colspan: 2;
-                        text: "Aktif";
-                        checked <=> MemberState.is-active;
-                    }
-                }
-                Row {
-                    CheckBox {
-                        colspan: 2;
-                        text: "Anti-passback";
-                        checked <=> MemberState.anti-passback;
-                    }
-                }
-            }
-        }
-        if MemberState.message != "": Text {
-            text: MemberState.message;
-            color: MemberState.message-error ? #c62828 : #2e7d32;
-            wrap: word-wrap;
-        }
-        Button {
-            text: "Simpan";
-            primary: true;
-            clicked => {
-                MemberState.save();
-            }
-        }
-        GroupBox {
-            title: "Baca Kartu dari Gate";
+    HorizontalLayout {
+        spacing: 24px;
+        vertical-stretch: 1;
+        Card {
+            horizontal-stretch: 1;
             VerticalLayout {
-                spacing: 6px;
-                gate := ComboBox {
-                    model: MemberState.gates;
-                    enabled: !MemberState.enrolling;
+                TableHead {
+                    columns: root.columns;
                 }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "Mulai Baca";
-                        enabled: !MemberState.enrolling && MemberState.gates.length > 0;
+                if MemberState.rows.length == 0: EmptyRow {
+                    text: "Tidak ada member";
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for member[index] in MemberState.rows: TableRow {
+                        clickable: true;
+                        highlighted: index == MemberState.selected-row;
                         clicked => {
-                            MemberState.start-enroll(gate.current-index);
+                            MemberState.selected-row = index;
+                            MemberState.select(index);
+                        }
+                        Cell {
+                            stretch: 24;
+                            text: member.name;
+                            strong: true;
+                            tint: index == MemberState.selected-row ? #FFFFFF : Theme.text;
+                        }
+                        Cell {
+                            stretch: 16;
+                            text: member.card;
+                            mono: true;
+                        }
+                        Cell {
+                            stretch: 16;
+                            text: member.plate;
+                        }
+                        BadgeCell {
+                            stretch: 14;
+                            text: member.status;
+                            tone: member.tone;
+                        }
+                        Cell {
+                            stretch: 16;
+                            text: member.expiry;
+                        }
+                        Cell {
+                            stretch: 14;
+                            text: member.passback;
                         }
                     }
-                    Button {
-                        text: "Batal";
-                        enabled: MemberState.enrolling;
-                        clicked => {
-                            MemberState.cancel-enroll();
-                        }
-                    }
-                }
-                if MemberState.enroll-status != "": Text {
-                    text: MemberState.enroll-status;
-                    wrap: word-wrap;
                 }
             }
         }
-        Rectangle { }
+        aside := ScrollView {
+            width: 392px;
+            content-width: 380px;
+            content-height: side.preferred-height;
+            side := VerticalLayout {
+                width: 380px;
+                spacing: 16px;
+                MemberForm { }
+                EnrollCard { }
+            }
+        }
     }
 }

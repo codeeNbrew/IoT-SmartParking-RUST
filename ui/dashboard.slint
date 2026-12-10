@@ -1,0 +1,498 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppButton, Banner, Caption, Card, Cell, Column, Dot, EmptyRow, Heading, PageTitle, StatTile, TableHead, TableRow, TypeBadge } from "widgets.slint";
+import { AppState } from "app.slint";
+
+export struct StatItem {
+    label: string,
+    value: string,
+    note: string,
+    tone: int,
+}
+
+export struct DeviceRow {
+    device-sn: string,
+    online: bool,
+    detail: string,
+}
+
+export struct GateCard {
+    name: string,
+    detail: string,
+    is-in: bool,
+    state: string,
+    note: string,
+    tone: int,
+    activity: string,
+    can-open: bool,
+}
+
+export struct LogRow {
+    time: string,
+    gate: string,
+    card: string,
+    member: string,
+    source: string,
+    result: string,
+    granted: bool,
+    status: string,
+    status-tone: int,
+}
+
+export struct ScanCard {
+    present: bool,
+    granted: bool,
+    time: string,
+    headline: string,
+    subline: string,
+    has-member: bool,
+    initials: string,
+    name: string,
+    note: string,
+    plate: string,
+    card: string,
+    expiry: string,
+    phone: string,
+    session: string,
+}
+
+export global MonitorState {
+    in property <[StatItem]> stats;
+    in property <[DeviceRow]> devices;
+    in property <[GateCard]> gates;
+    in property <[LogRow]> logs;
+    in property <ScanCard> last-scan;
+    in property <string> message;
+    in property <bool> message-error;
+    callback open-gate(int);
+    callback view-member();
+}
+
+component DevicePill inherits Rectangle {
+    in property <DeviceRow> device;
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: Theme.surface;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Dot {
+            y: (parent.height - 8px) / 2;
+            background: root.device.online ? #3FB27F : #F59E7A;
+        }
+        Text {
+            text: root.device.device-sn;
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.device.detail;
+            font-size: 12px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component GateTile inherits Card {
+    in property <GateCard> gate;
+    callback open();
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: root.gate.name;
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.gate.detail;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                TypeBadge {
+                    is-in: root.gate.is-in;
+                }
+            }
+        }
+        Rectangle {
+            height: 42px;
+            border-radius: 6px;
+            border-width: 1px;
+            background: Theme.tone-bg(root.gate.tone);
+            border-color: Theme.tone-border(root.gate.tone);
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                Dot {
+                    size: 10px;
+                    y: (parent.height - 10px) / 2;
+                    background: Theme.tone-dot(root.gate.tone);
+                }
+                Text {
+                    text: root.gate.state;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: root.gate.tone == 0 ? Theme.text : Theme.tone-fg(root.gate.tone);
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.gate.note;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: root.gate.activity;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            AppButton {
+                text: "Buka Gate";
+                primary: root.gate.is-in;
+                enabled: root.gate.can-open;
+                clicked => {
+                    root.open();
+                }
+            }
+        }
+    }
+}
+
+component ScanFact inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> mono;
+    spacing: 4px;
+    horizontal-stretch: 1;
+    Text {
+        text: root.label;
+        font-size: 12px;
+        color: Theme.muted;
+    }
+    Text {
+        text: root.value;
+        font-size: 14px;
+        font-family: root.mono ? Theme.mono : Theme.sans;
+        color: Theme.text;
+        overflow: elide;
+    }
+}
+
+component ScanPanel inherits Card {
+    in property <ScanCard> scan;
+    property <int> tone: scan.granted ? 1 : 2;
+    VerticalLayout {
+        if !root.scan.present: VerticalLayout {
+            padding: 24px;
+            spacing: 8px;
+            Caption {
+                text: "SCAN TERAKHIR";
+            }
+            Text {
+                text: "Belum ada kartu yang dipindai.";
+                font-size: 14px;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+        if root.scan.present: Rectangle {
+            background: Theme.tone-bg(root.tone);
+            VerticalLayout {
+                padding-top: 16px;
+                padding-bottom: 16px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 4px;
+                Caption {
+                    text: "SCAN TERAKHIR · " + root.scan.time;
+                }
+                Text {
+                    text: root.scan.headline;
+                    font-size: 26px;
+                    font-weight: 700;
+                    color: Theme.tone-fg(root.tone);
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.scan.subline;
+                    font-size: 13px;
+                    color: Theme.text-soft;
+                    wrap: word-wrap;
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.tone-border(root.tone);
+            }
+        }
+        if root.scan.present: VerticalLayout {
+            padding: 20px;
+            spacing: 18px;
+            HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 28px;
+                    background: Theme.avatar;
+                    Text {
+                        text: root.scan.initials;
+                        font-size: 20px;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: root.scan.name;
+                        font-size: 18px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.scan.note;
+                        font-size: 13px;
+                        color: Theme.muted;
+                        overflow: elide;
+                    }
+                }
+            }
+            if root.scan.has-member: Rectangle {
+                background: Theme.surface-2;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 6px;
+                    Caption {
+                        text: "PLAT NOMOR";
+                    }
+                    Text {
+                        text: root.scan.plate;
+                        font-size: 24px;
+                        font-weight: 700;
+                        letter-spacing: 2px;
+                        color: Theme.text;
+                    }
+                }
+            }
+            GridLayout {
+                spacing-horizontal: 16px;
+                spacing-vertical: 14px;
+                Row {
+                    ScanFact {
+                        label: "ID kartu";
+                        value: root.scan.card;
+                        mono: true;
+                    }
+                    ScanFact {
+                        label: "Berlaku sampai";
+                        value: root.scan.expiry;
+                    }
+                }
+                Row {
+                    ScanFact {
+                        label: "Telepon";
+                        value: root.scan.phone;
+                    }
+                    ScanFact {
+                        label: "Sesi parkir";
+                        value: root.scan.session;
+                    }
+                }
+            }
+            if root.scan.has-member: AppButton {
+                text: "Lihat data member";
+                horizontal-stretch: 1;
+                clicked => {
+                    MonitorState.view-member();
+                }
+            }
+        }
+    }
+}
+
+export component DashboardView inherits VerticalLayout {
+    property <[Column]> columns: [
+        { title: "WAKTU", stretch: 13 },
+        { title: "GATE", stretch: 15 },
+        { title: "KARTU", stretch: 14 },
+        { title: "MEMBER", stretch: 18 },
+        { title: "SUMBER", stretch: 10 },
+        { title: "HASIL", stretch: 16 },
+        { title: "STATUS GATE", stretch: 14 },
+    ];
+    padding-top: 28px;
+    padding-bottom: 28px;
+    padding-left: 32px;
+    padding-right: 32px;
+    spacing: 24px;
+    HorizontalLayout {
+        spacing: 16px;
+        PageTitle {
+            title: "Dashboard";
+            subtitle: AppState.clock;
+        }
+        VerticalLayout {
+            alignment: end;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                if MonitorState.devices.length == 0: Text {
+                    text: "Belum ada perangkat yang melapor";
+                    font-size: 12px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                for device in MonitorState.devices: DevicePill {
+                    device: device;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        for stat in MonitorState.stats: StatTile {
+            horizontal-stretch: 1;
+            label: stat.label;
+            value: stat.value;
+            note: stat.note;
+            value-color: stat.tone == 2 ? Theme.tone-fg(2) : Theme.text;
+        }
+    }
+    HorizontalLayout {
+        spacing: 24px;
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 24px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 16px;
+                if MonitorState.gates.length == 0: Card {
+                    horizontal-stretch: 1;
+                    EmptyRow {
+                        text: "Belum ada gate. Tambahkan di menu Pengaturan.";
+                    }
+                }
+                for gate[index] in MonitorState.gates: GateTile {
+                    gate: gate;
+                    open => {
+                        MonitorState.open-gate(index);
+                    }
+                }
+            }
+            if MonitorState.message != "": Banner {
+                text: MonitorState.message;
+                tone: MonitorState.message-error ? 5 : 4;
+            }
+            Card {
+                vertical-stretch: 1;
+                min-height: 240px;
+                VerticalLayout {
+                    HorizontalLayout {
+                        padding-top: 16px;
+                        padding-bottom: 12px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Heading {
+                            text: "Log aktivitas";
+                        }
+                        Text {
+                            text: "100 entri terakhir · diperbarui otomatis";
+                            font-size: 12px;
+                            color: Theme.muted;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TableHead {
+                        columns: root.columns;
+                    }
+                    if MonitorState.logs.length == 0: EmptyRow {
+                        text: "Belum ada aktivitas";
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for log[index] in MonitorState.logs: TableRow {
+                            highlighted: index == 0;
+                            Cell {
+                                stretch: 13;
+                                text: log.time;
+                            }
+                            Cell {
+                                stretch: 15;
+                                text: log.gate;
+                            }
+                            Cell {
+                                stretch: 14;
+                                text: log.card;
+                                mono: log.card != "—";
+                                tint: log.card == "—" ? Theme.muted : Theme.cell;
+                            }
+                            Cell {
+                                stretch: 18;
+                                text: log.member;
+                                strong: index == 0 && log.member != "—";
+                                tint: log.member == "—" ? Theme.muted : Theme.cell;
+                            }
+                            Cell {
+                                stretch: 10;
+                                text: log.source;
+                            }
+                            Cell {
+                                stretch: 16;
+                                text: log.result;
+                                strong: true;
+                                tint: log.granted ? Theme.tone-fg(1) : Theme.tone-fg(2);
+                            }
+                            Cell {
+                                stretch: 14;
+                                text: log.status;
+                                tint: log.status-tone == 3 ? Theme.tone-fg(3) : (log.status-tone == 1 ? Theme.muted : Theme.cell);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            width: 360px;
+            alignment: start;
+            ScanPanel {
+                scan: MonitorState.last-scan;
+            }
+        }
+    }
+}

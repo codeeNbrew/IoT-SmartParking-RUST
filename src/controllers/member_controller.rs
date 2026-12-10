@@ -32,6 +32,10 @@ pub async fn save(
     }
 }
 
+pub async fn summary(ctx: &AppContext) -> Result<(i64, i64), ControllerError> {
+    Ok(member::count_summary(&ctx.pool).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

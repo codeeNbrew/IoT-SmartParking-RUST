@@ -1,0 +1,91 @@
+export global Theme {
+    out property <color> ground: #0E1116;
+    out property <color> sidebar: #12161D;
+    out property <color> surface: #161B22;
+    out property <color> surface-2: #1C232D;
+    out property <color> border: #222A35;
+    out property <color> border-strong: #2A3340;
+    out property <color> control-border: #3A4656;
+    out property <color> input-border: #2F3A49;
+    out property <color> text: #E6EAF0;
+    out property <color> text-soft: #B8C2D0;
+    out property <color> cell: #D7DDE6;
+    out property <color> muted: #9AA5B4;
+    out property <color> placeholder: #6B7686;
+    out property <color> accent: #2F6FED;
+    out property <color> accent-hover: #3F7CF2;
+    out property <color> link: #8AB4FF;
+    out property <color> nav-active: #1E2A3D;
+    out property <color> row-highlight: #17233A;
+    out property <color> row-hover: #1A2029;
+    out property <color> avatar: #263142;
+    out property <string> sans: "Inter";
+    out property <string> mono: "JetBrains Mono";
+
+    public pure function tone-bg(tone: int) -> color {
+        if tone == 1 {
+            return #0F2A1F;
+        }
+        if tone == 2 {
+            return #3A2412;
+        }
+        if tone == 3 {
+            return #2A2312;
+        }
+        if tone == 4 {
+            return #13213A;
+        }
+        if tone == 5 {
+            return #3A1A1E;
+        }
+        return #1C232D;
+    }
+
+    public pure function tone-border(tone: int) -> color {
+        if tone == 1 {
+            return #1F5A40;
+        }
+        if tone == 2 {
+            return #6B3A1C;
+        }
+        if tone == 3 {
+            return #5A4A1F;
+        }
+        if tone == 4 {
+            return #284A7A;
+        }
+        if tone == 5 {
+            return #7A2E36;
+        }
+        return #2A3340;
+    }
+
+    public pure function tone-fg(tone: int) -> color {
+        if tone == 1 {
+            return #7DD3A8;
+        }
+        if tone == 2 {
+            return #F59E7A;
+        }
+        if tone == 3 {
+            return #F2C078;
+        }
+        if tone == 4 {
+            return #8AB4FF;
+        }
+        if tone == 5 {
+            return #F8B4BA;
+        }
+        return #B8C2D0;
+    }
+
+    public pure function tone-dot(tone: int) -> color {
+        if tone == 1 {
+            return #3FB27F;
+        }
+        if tone == 0 {
+            return #8592A3;
+        }
+        return tone-fg(tone);
+    }
+}

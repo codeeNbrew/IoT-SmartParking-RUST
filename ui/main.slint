@@ -1,57 +1,55 @@
-import { Button, TabWidget, HorizontalBox } from "std-widgets.slint";
-import { AuthState, LoginView } from "login.slint";
-import { MonitorState, MonitorView, DeviceRow } from "monitor.slint";
-import { MemberState, MemberView } from "member.slint";
-import { TransactionState, TransactionView } from "transaction.slint";
-import { SettingsState, SettingsView } from "settings.slint";
+import "fonts/Inter-Regular.otf";
+import "fonts/Inter-Medium.otf";
+import "fonts/Inter-SemiBold.otf";
+import "fonts/Inter-Bold.otf";
+import "fonts/JetBrainsMono-Regular.ttf";
+import "fonts/JetBrainsMono-Medium.ttf";
+import { Theme } from "theme.slint";
+import { AppState, AuthState } from "app.slint";
+import { Sidebar } from "sidebar.slint";
+import { LoginView } from "login.slint";
+import { MonitorState, DashboardView, DeviceRow, GateCard, LogRow, ScanCard, StatItem } from "dashboard.slint";
+import { MemberState, MemberView, MemberRow } from "member.slint";
+import { TransactionState, TransactionView, TrxRow } from "transaction.slint";
+import { SettingsState, SettingsView, GateRow } from "settings.slint";
 
-export { AuthState, MonitorState, DeviceRow, MemberState, TransactionState, SettingsState }
+export { AppState, AuthState, MonitorState, DeviceRow, GateCard, LogRow, ScanCard, StatItem, MemberState, MemberRow, TransactionState, TrxRow, SettingsState, GateRow }
 
 export component MainWindow inherits Window {
-    title: "Parkir RFID";
-    preferred-width: 1280px;
-    preferred-height: 760px;
-    min-width: 1024px;
-    min-height: 640px;
+    title: "Smart Parking";
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1180px;
+    min-height: 720px;
+    background: Theme.ground;
+    default-font-family: Theme.sans;
+    default-font-size: 14px;
 
     if !AuthState.logged-in: LoginView { }
 
-    if AuthState.logged-in: VerticalLayout {
-        HorizontalBox {
-            Text {
-                text: "Parkir RFID";
-                font-size: 18px;
-                font-weight: 700;
-                vertical-alignment: center;
+    if AuthState.logged-in: HorizontalLayout {
+        Sidebar { }
+        Rectangle {
+            horizontal-stretch: 1;
+            DashboardView {
+                width: parent.width;
+                height: parent.height;
+                visible: AppState.page == 0;
             }
-            Rectangle { }
-            Text {
-                text: "Masuk sebagai " + AuthState.username;
-                vertical-alignment: center;
+            MemberView {
+                width: parent.width;
+                height: parent.height;
+                visible: AppState.page == 1;
             }
-            Button {
-                text: "Keluar";
-                clicked => {
-                    AuthState.logout();
-                }
+            TransactionView {
+                width: parent.width;
+                height: parent.height;
+                visible: AppState.page == 2;
             }
-        }
-        TabWidget {
-            Tab {
-                title: "Monitor";
-                MonitorView { }
-            }
-            Tab {
-                title: "Member";
-                MemberView { }
-            }
-            Tab {
-                title: "Transaksi";
-                TransactionView { }
-            }
-            Tab {
-                title: "Pengaturan";
-                SettingsView { }
+            SettingsView {
+                width: parent.width;
+                height: parent.height;
+                visible: AppState.page == 3;
             }
         }
     }

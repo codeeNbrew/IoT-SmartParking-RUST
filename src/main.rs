@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let runtime = tokio::runtime::Runtime::new()?;
     let backend = runtime.block_on(start_backend())?;
     let window = MainWindow::new()?;
-    controllers::ui::bind(
+    let _clock = controllers::ui::bind(
         &window,
         backend.ctx,
         runtime.handle().clone(),

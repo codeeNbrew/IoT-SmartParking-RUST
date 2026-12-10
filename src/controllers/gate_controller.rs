@@ -1,5 +1,5 @@
 use crate::models::access_log::{
-    self, AccessLog, AccessResult, AccessSource, GateEvent, GateStatus, LogEntry, NewAccessLog,
+    self, AccessLog, AccessResult, AccessSource, GateEvent, GateStatus, NewAccessLog,
 };
 use crate::models::card_id::normalize_card_id;
 use crate::models::gate::{self, Gate};
@@ -12,7 +12,6 @@ use crate::services::mqtt_message::{
 
 use super::{AppContext, AppEvent, ControllerError, current_time};
 
-const RECENT_LOG_LIMIT: i64 = 100;
 const MANUAL_SEQ: u32 = 0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,10 +125,6 @@ pub async fn open_manually(
 
 pub async fn list_gates(ctx: &AppContext) -> Result<Vec<Gate>, ControllerError> {
     Ok(gate::list_all(&ctx.pool).await?)
-}
-
-pub async fn recent_logs(ctx: &AppContext) -> Result<Vec<LogEntry>, ControllerError> {
-    Ok(access_log::list_recent(&ctx.pool, RECENT_LOG_LIMIT).await?)
 }
 
 async fn active_gate(

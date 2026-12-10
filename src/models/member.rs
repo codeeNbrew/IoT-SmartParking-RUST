@@ -1,11 +1,9 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, TimeDelta};
+use chrono::{DateTime, FixedOffset, NaiveDate};
 use sqlx::SqliteExecutor;
 
 use super::card_id::normalize_card_id;
 use super::gate::GateType;
 use super::timestamp;
-
-const DATE_FORMAT: &str = "%Y-%m-%d";
 
 #[allow(dead_code)]
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -74,11 +72,11 @@ impl MemberInput {
             plate_number: member.plate_number.clone().unwrap_or_default(),
             is_active: member.is_active,
             anti_passback: member.anti_passback,
-            active_date: date_part(&member.active_at),
+            active_date: timestamp::date_part(&member.active_at),
             expired_date: member
                 .expired_at
                 .as_deref()
-                .map(date_part)
+                .map(timestamp::date_part)
                 .unwrap_or_default(),
         }
     }
@@ -113,29 +111,15 @@ fn optional_text(value: &str) -> Option<String> {
 }
 
 fn parse_date(text: &str) -> Result<NaiveDate, MemberInputError> {
-    NaiveDate::parse_from_str(text.trim(), DATE_FORMAT).map_err(|_| MemberInputError::InvalidDate)
-}
-
-fn date_part(time: &str) -> String {
-    timestamp::parse(time)
-        .map(|time| time.format(DATE_FORMAT).to_string())
-        .unwrap_or_default()
+    timestamp::parse_date(text).ok_or(MemberInputError::InvalidDate)
 }
 
 fn start_of_day(date: NaiveDate, offset: FixedOffset) -> Result<String, MemberInputError> {
-    date.and_time(NaiveTime::MIN)
-        .and_local_timezone(offset)
-        .single()
-        .map(timestamp::format)
-        .ok_or(MemberInputError::InvalidDate)
+    timestamp::start_of_day(date, offset).ok_or(MemberInputError::InvalidDate)
 }
 
 fn end_of_day(date: NaiveDate, offset: FixedOffset) -> Result<String, MemberInputError> {
-    (date.and_time(NaiveTime::MIN) + TimeDelta::days(1) - TimeDelta::seconds(1))
-        .and_local_timezone(offset)
-        .single()
-        .map(timestamp::format)
-        .ok_or(MemberInputError::InvalidDate)
+    timestamp::end_of_day(date, offset).ok_or(MemberInputError::InvalidDate)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,7 +165,27 @@ pub struct PassbackState {
     pub has_open_session: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberStatus {
+    Active,
+    Inactive,
+    Pending,
+    Expired,
+}
+
 impl Member {
+    pub fn status(&self, now: DateTime<FixedOffset>) -> MemberStatus {
+        if !self.is_active {
+            MemberStatus::Inactive
+        } else if self.is_expired(now) {
+            MemberStatus::Expired
+        } else if !self.has_started(now) {
+            MemberStatus::Pending
+        } else {
+            MemberStatus::Active
+        }
+    }
+
     fn has_started(&self, now: DateTime<FixedOffset>) -> bool {
         timestamp::parse(&self.active_at).is_some_and(|start| now >= start)
     }
@@ -232,6 +236,12 @@ pub async fn find_by_card_id(
     sqlx::query_as("SELECT * FROM members WHERE card_id = ?")
         .bind(card_id)
         .fetch_optional(executor)
+        .await
+}
+
+pub async fn count_summary(executor: impl SqliteExecutor<'_>) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as("SELECT COUNT(*), COALESCE(SUM(is_active), 0) FROM members")
+        .fetch_one(executor)
         .await
 }
 
@@ -619,5 +629,21 @@ mod tests {
             .expect("insert member");
         let found = search(&pool, "1234").await.expect("search members");
         assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn reports_member_status() {
+        let now = timestamp::parse("2026-12-10T10:00:00+07:00").expect("valid time");
+        let mut subject = member();
+        subject.active_at = "2026-01-01T00:00:00+07:00".into();
+        subject.expired_at = None;
+        assert_eq!(subject.status(now), MemberStatus::Active);
+        subject.expired_at = Some("2026-12-01T23:59:59+07:00".into());
+        assert_eq!(subject.status(now), MemberStatus::Expired);
+        subject.expired_at = None;
+        subject.active_at = "2027-01-01T00:00:00+07:00".into();
+        assert_eq!(subject.status(now), MemberStatus::Pending);
+        subject.is_active = false;
+        assert_eq!(subject.status(now), MemberStatus::Inactive);
     }
 }

@@ -1,9 +1,9 @@
 use slint::ComponentHandle;
 
 use crate::controllers::{auth_controller, enroll_controller};
-use crate::{AuthState, MainWindow};
+use crate::{AppState, AuthState, MainWindow};
 
-use super::{Ui, load_all};
+use super::{Ui, format, load_all};
 
 pub fn bind(ui: &Ui, window: &MainWindow) {
     let state = window.global::<AuthState>();
@@ -32,8 +32,10 @@ fn login(ui: &Ui, username: String, password: String) {
             let state = window.global::<AuthState>();
             match result {
                 Ok(user) => {
+                    state.set_initial(format::initials(&user.username).into());
                     state.set_username(user.username.into());
                     state.set_error("".into());
+                    window.global::<AppState>().set_page(0);
                     state.set_logged_in(true);
                     load_all(&apply_ui);
                 }

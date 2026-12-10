@@ -1,11 +1,22 @@
-import { Button, CheckBox, ComboBox, GroupBox, LineEdit, StandardTableView, VerticalBox, HorizontalBox, GridBox } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppButton, Banner, BadgeCell, Card, Cell, Check, Column, EmptyRow, Field, FieldLabel, Heading, PageTitle, Select, TableHead, TableRow } from "widgets.slint";
+
+export struct GateRow {
+    name: string,
+    gate-sn: string,
+    device-sn: string,
+    is-in: bool,
+    active: bool,
+}
 
 export global SettingsState {
     in-out property <string> timezone-offset;
     in-out property <string> mqtt-host;
     in-out property <string> mqtt-port;
     in-out property <string> enroll-timeout;
-    in property <[[StandardListViewItem]]> gate-rows;
+    in property <[GateRow]> gate-rows;
+    in-out property <int> selected-gate: -1;
     in-out property <bool> gate-editing;
     in-out property <string> gate-name;
     in-out property <string> gate-sn;
@@ -14,6 +25,7 @@ export global SettingsState {
     in-out property <bool> gate-active: true;
     in property <string> message;
     in property <bool> message-error;
+    in property <int> message-target;
     callback save-settings();
     callback select-gate(int);
     callback new-gate();
@@ -21,149 +33,264 @@ export global SettingsState {
     callback change-password(string, string, string);
 }
 
-export component SettingsView inherits HorizontalBox {
-    VerticalBox {
-        width: 360px;
-        padding: 0;
-        GroupBox {
-            title: "Umum";
-            VerticalLayout {
-                spacing: 6px;
-                GridBox {
-                    padding: 0;
-                    Row {
-                        Text { text: "Offset Zona Waktu"; vertical-alignment: center; }
-                        LineEdit {
-                            text <=> SettingsState.timezone-offset;
-                            placeholder-text: "+07:00";
-                        }
-                    }
-                    Row {
-                        Text { text: "Host MQTT"; vertical-alignment: center; }
-                        LineEdit {
-                            text <=> SettingsState.mqtt-host;
-                            placeholder-text: "kosong = broker internal";
-                        }
-                    }
-                    Row {
-                        Text { text: "Port MQTT"; vertical-alignment: center; }
-                        LineEdit { text <=> SettingsState.mqtt-port; }
-                    }
-                    Row {
-                        Text { text: "Timeout Daftar (detik)"; vertical-alignment: center; }
-                        LineEdit { text <=> SettingsState.enroll-timeout; }
-                    }
-                }
-                Button {
-                    text: "Simpan Pengaturan";
-                    clicked => {
-                        SettingsState.save-settings();
-                    }
+component Notice inherits Banner {
+    in property <int> target;
+    visible: SettingsState.message != "" && SettingsState.message-target == target;
+    height: self.visible ? self.preferred-height : 0;
+    text: SettingsState.message;
+    tone: SettingsState.message-error ? 5 : 1;
+}
+
+component GeneralCard inherits Card {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Heading {
+            text: "Koneksi & umum";
+        }
+        Field {
+            label: "Host MQTT";
+            hint: "Kosongkan untuk memakai broker internal";
+            mono: true;
+            text <=> SettingsState.mqtt-host;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: "Port MQTT";
+                text <=> SettingsState.mqtt-port;
+            }
+            Field {
+                label: "Zona waktu";
+                placeholder: "+07:00";
+                text <=> SettingsState.timezone-offset;
+            }
+        }
+        Field {
+            label: "Timeout baca kartu (detik)";
+            text <=> SettingsState.enroll-timeout;
+        }
+        Banner {
+            text: "Perubahan host dan port berlaku setelah aplikasi dibuka ulang.";
+            tone: 3;
+        }
+        Notice {
+            target: 0;
+        }
+        AppButton {
+            text: "Simpan pengaturan";
+            primary: true;
+            horizontal-stretch: 1;
+            clicked => {
+                SettingsState.save-settings();
+            }
+        }
+    }
+}
+
+component PasswordCard inherits Card {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Heading {
+            text: "Ganti password";
+        }
+        old-password := Field {
+            label: "Password lama";
+            password: true;
+        }
+        new-password := Field {
+            label: "Password baru";
+            password: true;
+        }
+        confirm-password := Field {
+            label: "Ulangi password baru";
+            password: true;
+        }
+        Notice {
+            target: 1;
+        }
+        AppButton {
+            text: "Ganti password";
+            horizontal-stretch: 1;
+            clicked => {
+                SettingsState.change-password(old-password.text, new-password.text, confirm-password.text);
+                old-password.text = "";
+                new-password.text = "";
+                confirm-password.text = "";
+            }
+        }
+    }
+}
+
+component GateTable inherits Card {
+    property <[Column]> columns: [
+        { title: "NAMA", stretch: 26 },
+        { title: "SN GATE", stretch: 22 },
+        { title: "SN PERANGKAT", stretch: 22 },
+        { title: "TIPE", stretch: 12 },
+        { title: "STATUS", stretch: 18 },
+    ];
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 16px;
+            Heading {
+                text: "Gate";
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            AppButton {
+                text: "+ Gate baru";
+                font-size: 13px;
+                clicked => {
+                    SettingsState.selected-gate = -1;
+                    SettingsState.new-gate();
                 }
             }
         }
-        GroupBox {
-            title: "Ganti Password";
+        TableHead {
+            columns: root.columns;
+        }
+        if SettingsState.gate-rows.length == 0: EmptyRow {
+            text: "Belum ada gate";
+        }
+        for gate[index] in SettingsState.gate-rows: TableRow {
+            clickable: true;
+            highlighted: index == SettingsState.selected-gate;
+            clicked => {
+                SettingsState.selected-gate = index;
+                SettingsState.select-gate(index);
+            }
+            Cell {
+                stretch: 26;
+                text: gate.name;
+                strong: true;
+                tint: index == SettingsState.selected-gate ? #FFFFFF : Theme.text;
+            }
+            Cell {
+                stretch: 22;
+                text: gate.gate-sn;
+                mono: true;
+            }
+            Cell {
+                stretch: 22;
+                text: gate.device-sn;
+                mono: true;
+            }
+            BadgeCell {
+                stretch: 12;
+                text: gate.is-in ? "IN" : "OUT";
+                tone: gate.is-in ? 4 : 3;
+                strong: true;
+            }
+            BadgeCell {
+                stretch: 18;
+                text: gate.active ? "Aktif" : "Nonaktif";
+                tone: gate.active ? 1 : 0;
+            }
+        }
+    }
+}
+
+component GateForm inherits Card {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        Heading {
+            text: SettingsState.gate-editing ? "Ubah gate · " + SettingsState.gate-name : "Gate baru";
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: "Nama";
+                text <=> SettingsState.gate-name;
+            }
             VerticalLayout {
                 spacing: 6px;
-                old-password := LineEdit {
-                    placeholder-text: "Password lama";
-                    input-type: password;
+                alignment: start;
+                FieldLabel {
+                    text: "Tipe";
                 }
-                new-password := LineEdit {
-                    placeholder-text: "Password baru";
-                    input-type: password;
-                }
-                confirm-password := LineEdit {
-                    placeholder-text: "Ulangi password baru";
-                    input-type: password;
-                }
-                Button {
-                    text: "Ganti Password";
-                    clicked => {
-                        SettingsState.change-password(old-password.text, new-password.text, confirm-password.text);
-                        old-password.text = "";
-                        new-password.text = "";
-                        confirm-password.text = "";
-                    }
+                Select {
+                    model: ["IN", "OUT"];
+                    current-index <=> SettingsState.gate-type-index;
                 }
             }
         }
-        if SettingsState.message != "": Text {
-            text: SettingsState.message;
-            color: SettingsState.message-error ? #c62828 : #2e7d32;
+        HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: "SN gate";
+                mono: true;
+                text <=> SettingsState.gate-sn;
+            }
+            Field {
+                label: "SN perangkat (ESP32)";
+                mono: true;
+                text <=> SettingsState.device-sn;
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Check {
+                text: "Aktif";
+                checked <=> SettingsState.gate-active;
+            }
+            Rectangle { }
+            AppButton {
+                text: SettingsState.gate-editing ? "Simpan perubahan" : "Tambah gate";
+                primary: true;
+                clicked => {
+                    SettingsState.save-gate();
+                }
+            }
+        }
+        Notice {
+            target: 2;
+        }
+        Text {
+            text: "Gate OUT aktif membuat anti-passback berlaku untuk member yang mengaktifkannya.";
+            font-size: 12px;
+            color: Theme.muted;
             wrap: word-wrap;
         }
-        Rectangle { }
     }
-    VerticalBox {
-        padding: 0;
-        GroupBox {
-            title: "Gate";
-            VerticalLayout {
-                spacing: 6px;
-                gates := StandardTableView {
-                    min-height: 160px;
-                    columns: [
-                        { title: "Nama" },
-                        { title: "SN Gate" },
-                        { title: "SN Perangkat" },
-                        { title: "Tipe" },
-                        { title: "Aktif" },
-                    ];
-                    rows: SettingsState.gate-rows;
-                    current-row-changed(row) => {
-                        SettingsState.select-gate(row);
-                    }
+}
+
+export component SettingsView inherits Rectangle {
+    page := ScrollView {
+        content-width: page.visible-width;
+        content-height: max(page.visible-height, content.preferred-height);
+        content := VerticalLayout {
+            width: page.visible-width;
+            padding-top: 28px;
+            padding-bottom: 40px;
+            padding-left: 32px;
+            padding-right: 32px;
+            spacing: 24px;
+            alignment: start;
+            PageTitle {
+                title: "Pengaturan";
+                subtitle: "Koneksi broker, gate, dan akun operator";
+            }
+            HorizontalLayout {
+                spacing: 24px;
+                alignment: stretch;
+                VerticalLayout {
+                    width: 400px;
+                    spacing: 16px;
+                    alignment: start;
+                    GeneralCard { }
+                    PasswordCard { }
                 }
-                GridBox {
-                    padding: 0;
-                    Row {
-                        Text { text: "Nama"; vertical-alignment: center; }
-                        LineEdit { text <=> SettingsState.gate-name; }
-                    }
-                    Row {
-                        Text { text: "SN Gate"; vertical-alignment: center; }
-                        LineEdit { text <=> SettingsState.gate-sn; }
-                    }
-                    Row {
-                        Text { text: "SN Perangkat"; vertical-alignment: center; }
-                        LineEdit { text <=> SettingsState.device-sn; }
-                    }
-                    Row {
-                        Text { text: "Tipe"; vertical-alignment: center; }
-                        ComboBox {
-                            model: ["IN", "OUT"];
-                            current-index <=> SettingsState.gate-type-index;
-                        }
-                    }
-                    Row {
-                        CheckBox {
-                            colspan: 2;
-                            text: "Aktif";
-                            checked <=> SettingsState.gate-active;
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "Gate Baru";
-                        clicked => {
-                            gates.current-row = -1;
-                            SettingsState.new-gate();
-                        }
-                    }
-                    Button {
-                        text: SettingsState.gate-editing ? "Simpan Perubahan" : "Tambah Gate";
-                        primary: true;
-                        clicked => {
-                            SettingsState.save-gate();
-                        }
-                    }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 16px;
+                    alignment: start;
+                    GateTable { }
+                    GateForm { }
                 }
             }
         }
-        Rectangle { }
     }
 }

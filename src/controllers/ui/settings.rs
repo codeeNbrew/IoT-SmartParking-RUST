@@ -3,11 +3,14 @@ use slint::ComponentHandle;
 use crate::controllers::{auth_controller, gate_controller, settings_controller};
 use crate::models::gate::{Gate, GateInput, GateType};
 use crate::models::setting::SettingsInput;
-use crate::{MainWindow, MemberState, MonitorState, SettingsState};
+use crate::{GateRow, MainWindow, MemberState, SettingsState};
 
-use super::{Ui, format, strings, table};
+use super::{Ui, format, model, strings};
 
 const GATE_TYPE_OUT_INDEX: i32 = 1;
+const TARGET_GENERAL: i32 = 0;
+const TARGET_PASSWORD: i32 = 1;
+const TARGET_GATE: i32 = 2;
 
 pub fn bind(ui: &Ui, window: &MainWindow) {
     let state = window.global::<SettingsState>();
@@ -36,18 +39,25 @@ pub fn bind(ui: &Ui, window: &MainWindow) {
 }
 
 pub fn load(ui: &Ui) {
-    let ctx = ui.ctx.clone();
+    let task_ui = ui.clone();
     ui.spawn(
-        async move { settings_controller::load(&ctx).await },
+        async move {
+            let settings = settings_controller::load(&task_ui.ctx).await;
+            if let Ok(settings) = &settings {
+                task_ui.session().offset = Some(settings.timezone_offset);
+            }
+            settings
+        },
         |window, result| match result {
             Ok(settings) => fill_settings(window, &SettingsInput::from_settings(&settings)),
-            Err(error) => show_message(window, error.to_string(), true),
+            Err(error) => show_message(window, TARGET_GENERAL, error.to_string(), true),
         },
     );
 }
 
 pub fn refresh_gates(ui: &Ui) {
     let task_ui = ui.clone();
+    let apply_ui = ui.clone();
     ui.spawn(
         async move {
             let gates = gate_controller::list_gates(&task_ui.ctx).await;
@@ -56,26 +66,33 @@ pub fn refresh_gates(ui: &Ui) {
             }
             gates
         },
-        |window, result| match result {
-            Ok(gates) => show_gates(window, &gates),
-            Err(error) => show_message(window, error.to_string(), true),
+        move |window, result| match result {
+            Ok(gates) => show_gates(&apply_ui, window, &gates),
+            Err(error) => show_message(window, TARGET_GATE, error.to_string(), true),
         },
     );
 }
 
-fn show_gates(window: &MainWindow, gates: &[Gate]) {
+fn show_gates(ui: &Ui, window: &MainWindow, gates: &[Gate]) {
     let active: Vec<String> = gates
         .iter()
         .filter(|gate| gate.is_active)
         .map(format::gate_label)
         .collect();
-    window
-        .global::<MonitorState>()
-        .set_gates(strings(active.clone()));
-    window.global::<MemberState>().set_gates(strings(active));
-    window
-        .global::<SettingsState>()
-        .set_gate_rows(table(gates.iter().map(gate_row).collect()));
+    let member = window.global::<MemberState>();
+    if usize::try_from(member.get_enroll_gate()).map_or(true, |index| index >= active.len()) {
+        member.set_enroll_gate(0);
+    }
+    member.set_gates(strings(active));
+    let selected = ui.session().selected_gate;
+    let state = window.global::<SettingsState>();
+    state.set_gate_rows(model(gates.iter().map(gate_row).collect()));
+    state.set_selected_gate(
+        selected
+            .and_then(|id| gates.iter().position(|gate| gate.gate_id == id))
+            .and_then(|row| i32::try_from(row).ok())
+            .unwrap_or(-1),
+    );
 }
 
 fn save_settings(ui: &Ui) {
@@ -89,20 +106,26 @@ fn save_settings(ui: &Ui) {
         mqtt_port: state.get_mqtt_port().into(),
         enroll_timeout: state.get_enroll_timeout().into(),
     };
-    let ctx = ui.ctx.clone();
+    let task_ui = ui.clone();
     ui.spawn(
-        async move { settings_controller::save(&ctx, input).await },
+        async move {
+            let saved = settings_controller::save(&task_ui.ctx, input).await;
+            if let Ok(settings) = &saved {
+                task_ui.session().offset = Some(settings.timezone_offset);
+            }
+            saved
+        },
         |window, result| match result {
             Ok(settings) => {
                 fill_settings(window, &SettingsInput::from_settings(&settings));
                 show_message(
                     window,
-                    "Pengaturan tersimpan. Perubahan host/port MQTT berlaku setelah aplikasi dibuka ulang."
-                        .to_owned(),
+                    TARGET_GENERAL,
+                    "Pengaturan tersimpan".to_owned(),
                     false,
                 );
             }
-            Err(error) => show_message(window, error.to_string(), true),
+            Err(error) => show_message(window, TARGET_GENERAL, error.to_string(), true),
         },
     );
 }
@@ -126,6 +149,7 @@ fn select_gate(ui: &Ui, row: i32) {
         });
         state.set_gate_active(gate.is_active);
         state.set_gate_editing(true);
+        clear_message(&state, TARGET_GATE);
     });
 }
 
@@ -139,6 +163,7 @@ fn new_gate(ui: &Ui) {
         state.set_gate_type_index(0);
         state.set_gate_active(true);
         state.set_gate_editing(false);
+        clear_message(&state, TARGET_GATE);
     });
 }
 
@@ -172,10 +197,11 @@ fn save_gate(ui: &Ui) {
         move |window, result| match result {
             Ok(_) => {
                 window.global::<SettingsState>().set_gate_editing(true);
-                show_message(window, "Gate tersimpan".to_owned(), false);
+                show_message(window, TARGET_GATE, "Gate tersimpan".to_owned(), false);
                 refresh_gates(&apply_ui);
+                super::dashboard::refresh(&apply_ui);
             }
-            Err(error) => show_message(window, error.to_string(), true),
+            Err(error) => show_message(window, TARGET_GATE, error.to_string(), true),
         },
     );
 }
@@ -190,8 +216,13 @@ fn change_password(ui: &Ui, old: String, new: String, confirmation: String) {
             auth_controller::change_password(&ctx, user_id, &old, &new, &confirmation).await
         },
         |window, result| match result {
-            Ok(()) => show_message(window, "Password berhasil diganti".to_owned(), false),
-            Err(error) => show_message(window, error.to_string(), true),
+            Ok(()) => show_message(
+                window,
+                TARGET_PASSWORD,
+                "Password berhasil diganti".to_owned(),
+                false,
+            ),
+            Err(error) => show_message(window, TARGET_PASSWORD, error.to_string(), true),
         },
     );
 }
@@ -204,18 +235,25 @@ fn fill_settings(window: &MainWindow, input: &SettingsInput) {
     state.set_enroll_timeout(input.enroll_timeout.as_str().into());
 }
 
-fn show_message(window: &MainWindow, message: String, is_error: bool) {
+fn show_message(window: &MainWindow, target: i32, message: String, is_error: bool) {
     let state = window.global::<SettingsState>();
     state.set_message(message.into());
     state.set_message_error(is_error);
+    state.set_message_target(target);
 }
 
-fn gate_row(gate: &Gate) -> Vec<String> {
-    vec![
-        gate.gate_name.clone(),
-        gate.gate_sn.clone(),
-        gate.device_sn.clone(),
-        format::gate_type(gate.gate_type).to_owned(),
-        format::yes_no(gate.is_active),
-    ]
+fn clear_message(state: &SettingsState<'_>, target: i32) {
+    if state.get_message_target() == target {
+        state.set_message("".into());
+    }
+}
+
+fn gate_row(gate: &Gate) -> GateRow {
+    GateRow {
+        name: gate.gate_name.as_str().into(),
+        gate_sn: gate.gate_sn.as_str().into(),
+        device_sn: gate.device_sn.as_str().into(),
+        is_in: gate.gate_type == GateType::In,
+        active: gate.is_active,
+    }
 }

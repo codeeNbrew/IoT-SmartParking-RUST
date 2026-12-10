@@ -1,0 +1,16 @@
+export global AppState {
+    in-out property <int> page;
+    in property <string> clock;
+    in property <string> broker;
+    in property <bool> broker-connected;
+    callback page-changed(int);
+}
+
+export global AuthState {
+    in-out property <bool> logged-in;
+    in property <string> username;
+    in property <string> initial;
+    in property <string> error;
+    callback login(string, string);
+    callback logout();
+}

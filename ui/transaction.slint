@@ -1,36 +1,184 @@
-import { Button, LineEdit, StandardTableView, VerticalBox } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { BadgeCell, Card, Cell, Column, EmptyRow, Field, FieldLabel, PageTitle, Select, SummaryTile, TableHead, TableRow } from "widgets.slint";
 
-export global TransactionState {
-    in property <[[StandardListViewItem]]> rows;
-    callback search(string);
+export struct TrxRow {
+    member: string,
+    card: string,
+    plate: string,
+    in-gate: string,
+    in-time: string,
+    out-gate: string,
+    out-time: string,
+    inside: bool,
+    duration: string,
 }
 
-export component TransactionView inherits VerticalBox {
+export global TransactionState {
+    in property <[TrxRow]> rows;
+    in-out property <string> date-from;
+    in-out property <string> date-until;
+    in-out property <int> status-index;
+    in-out property <string> keyword;
+    in property <string> total;
+    in property <string> inside;
+    in property <string> average;
+    in property <string> footer;
+    callback search();
+}
+
+export component TransactionView inherits VerticalLayout {
+    property <[Column]> columns: [
+        { title: "MEMBER", stretch: 17 },
+        { title: "KARTU", stretch: 11 },
+        { title: "PLAT", stretch: 11 },
+        { title: "GATE MASUK", stretch: 12 },
+        { title: "WAKTU MASUK", stretch: 13 },
+        { title: "GATE KELUAR", stretch: 12 },
+        { title: "WAKTU KELUAR", stretch: 13 },
+        { title: "DURASI", stretch: 11 },
+    ];
+    padding-top: 28px;
+    padding-bottom: 28px;
+    padding-left: 32px;
+    padding-right: 32px;
+    spacing: 24px;
     HorizontalLayout {
-        spacing: 6px;
-        keyword := LineEdit {
-            placeholder-text: "Cari nama, kartu, atau plat nomor";
-            accepted => {
-                TransactionState.search(keyword.text);
+        spacing: 8px;
+        PageTitle {
+            title: "Transaksi";
+            subtitle: "Riwayat sesi parkir member, terbaru di atas";
+        }
+        Field {
+            width: 150px;
+            label: "Dari tanggal";
+            placeholder: "YYYY-MM-DD";
+            text <=> TransactionState.date-from;
+            edited => {
+                TransactionState.search();
             }
         }
-        Button {
-            text: "Cari";
-            clicked => {
-                TransactionState.search(keyword.text);
+        Field {
+            width: 150px;
+            label: "Sampai";
+            placeholder: "YYYY-MM-DD";
+            text <=> TransactionState.date-until;
+            edited => {
+                TransactionState.search();
+            }
+        }
+        VerticalLayout {
+            width: 170px;
+            spacing: 6px;
+            alignment: end;
+            FieldLabel {
+                text: "Status";
+            }
+            Select {
+                model: ["Semua", "Masih di dalam", "Sudah keluar"];
+                current-index <=> TransactionState.status-index;
+                selected => {
+                    TransactionState.search();
+                }
+            }
+        }
+        Field {
+            width: 240px;
+            label: "Cari";
+            placeholder: "Nama, kartu, atau plat";
+            text <=> TransactionState.keyword;
+            edited => {
+                TransactionState.search();
             }
         }
     }
-    StandardTableView {
-        columns: [
-            { title: "Member" },
-            { title: "Kartu" },
-            { title: "Plat" },
-            { title: "Gate Masuk" },
-            { title: "Waktu Masuk" },
-            { title: "Gate Keluar" },
-            { title: "Waktu Keluar" },
-        ];
-        rows: TransactionState.rows;
+    HorizontalLayout {
+        spacing: 16px;
+        SummaryTile {
+            horizontal-stretch: 1;
+            label: "Total sesi";
+            value: TransactionState.total;
+        }
+        SummaryTile {
+            horizontal-stretch: 1;
+            label: "Masih di dalam";
+            value: TransactionState.inside;
+            value-color: Theme.link;
+        }
+        SummaryTile {
+            horizontal-stretch: 1;
+            label: "Rata-rata durasi";
+            value: TransactionState.average;
+        }
+    }
+    Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            TableHead {
+                columns: root.columns;
+            }
+            if TransactionState.rows.length == 0: EmptyRow {
+                text: "Tidak ada sesi pada periode ini";
+            }
+            ListView {
+                vertical-stretch: 1;
+                for trx in TransactionState.rows: TableRow {
+                    Cell {
+                        stretch: 17;
+                        text: trx.member;
+                        strong: true;
+                        tint: Theme.text;
+                    }
+                    Cell {
+                        stretch: 11;
+                        text: trx.card;
+                        mono: true;
+                    }
+                    Cell {
+                        stretch: 11;
+                        text: trx.plate;
+                    }
+                    Cell {
+                        stretch: 12;
+                        text: trx.in-gate;
+                    }
+                    Cell {
+                        stretch: 13;
+                        text: trx.in-time;
+                    }
+                    Cell {
+                        stretch: 12;
+                        text: trx.out-gate;
+                        tint: trx.inside ? Theme.muted : Theme.cell;
+                    }
+                    if trx.inside: BadgeCell {
+                        stretch: 13;
+                        text: "Masih di dalam";
+                        tone: 4;
+                    }
+                    if !trx.inside: Cell {
+                        stretch: 13;
+                        text: trx.out-time;
+                    }
+                    Cell {
+                        stretch: 11;
+                        text: trx.duration;
+                    }
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                Text {
+                    text: TransactionState.footer;
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+            }
+        }
     }
 }
