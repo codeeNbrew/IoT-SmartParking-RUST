@@ -82,6 +82,7 @@ pub fn bind(
     ctx: Arc<AppContext>,
     runtime: Handle,
     events: mpsc::UnboundedReceiver<AppEvent>,
+    broker: String,
 ) {
     let ui = Ui {
         window: window.as_weak(),
@@ -90,7 +91,7 @@ pub fn bind(
         session: Arc::default(),
     };
     auth::bind(&ui, window);
-    monitor::bind(&ui, window);
+    monitor::bind(&ui, window, broker);
     member::bind(&ui, window);
     transaction::bind(&ui, window);
     settings::bind(&ui, window);
@@ -108,6 +109,7 @@ fn listen(ui: Ui, mut events: mpsc::UnboundedReceiver<AppEvent>) {
 
 fn handle_event(ui: &Ui, event: AppEvent) {
     match event {
+        AppEvent::BrokerConnected(connected) => monitor::show_broker(ui, connected),
         AppEvent::LogsChanged => {
             monitor::refresh_logs(ui);
             transaction::refresh(ui);

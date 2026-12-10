@@ -2,6 +2,7 @@ import { Button, CheckBox, ComboBox, GroupBox, LineEdit, StandardTableView, Vert
 
 export global SettingsState {
     in-out property <string> timezone-offset;
+    in-out property <string> mqtt-host;
     in-out property <string> mqtt-port;
     in-out property <string> enroll-timeout;
     in property <[[StandardListViewItem]]> gate-rows;
@@ -35,6 +36,13 @@ export component SettingsView inherits HorizontalBox {
                         LineEdit {
                             text <=> SettingsState.timezone-offset;
                             placeholder-text: "+07:00";
+                        }
+                    }
+                    Row {
+                        Text { text: "Host MQTT"; vertical-alignment: center; }
+                        LineEdit {
+                            text <=> SettingsState.mqtt-host;
+                            placeholder-text: "kosong = broker internal";
                         }
                     }
                     Row {

@@ -7,6 +7,8 @@ export struct DeviceRow {
 }
 
 export global MonitorState {
+    in property <string> broker;
+    in property <bool> broker-connected;
     in property <[[StandardListViewItem]]> logs;
     in property <[DeviceRow]> devices;
     in property <[string]> gates;
@@ -19,6 +21,23 @@ export component MonitorView inherits HorizontalBox {
     VerticalBox {
         width: 300px;
         padding: 0;
+        GroupBox {
+            title: "Broker MQTT";
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    y: 4px;
+                    border-radius: 6px;
+                    background: MonitorState.broker-connected ? #2e7d32 : #c62828;
+                }
+                Text {
+                    text: MonitorState.broker + (MonitorState.broker-connected ? " (terhubung)" : " (terputus)");
+                    wrap: word-wrap;
+                }
+            }
+        }
         GroupBox {
             title: "Perangkat";
             VerticalLayout {

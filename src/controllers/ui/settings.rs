@@ -85,6 +85,7 @@ fn save_settings(ui: &Ui) {
     let state = window.global::<SettingsState>();
     let input = SettingsInput {
         timezone_offset: state.get_timezone_offset().into(),
+        mqtt_host: state.get_mqtt_host().into(),
         mqtt_port: state.get_mqtt_port().into(),
         enroll_timeout: state.get_enroll_timeout().into(),
     };
@@ -96,7 +97,7 @@ fn save_settings(ui: &Ui) {
                 fill_settings(window, &SettingsInput::from_settings(&settings));
                 show_message(
                     window,
-                    "Pengaturan tersimpan. Port MQTT baru berlaku setelah aplikasi dibuka ulang."
+                    "Pengaturan tersimpan. Perubahan host/port MQTT berlaku setelah aplikasi dibuka ulang."
                         .to_owned(),
                     false,
                 );
@@ -198,6 +199,7 @@ fn change_password(ui: &Ui, old: String, new: String, confirmation: String) {
 fn fill_settings(window: &MainWindow, input: &SettingsInput) {
     let state = window.global::<SettingsState>();
     state.set_timezone_offset(input.timezone_offset.as_str().into());
+    state.set_mqtt_host(input.mqtt_host.as_str().into());
     state.set_mqtt_port(input.mqtt_port.as_str().into());
     state.set_enroll_timeout(input.enroll_timeout.as_str().into());
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rumqttc::{AsyncClient, Event, EventLoop, MqttOptions, Packet, QoS};
 use rumqttd::{Broker, Config, ConnectionSettings, RouterConfig, ServerSettings};
@@ -11,10 +11,10 @@ use super::mqtt_message::{
     Command, Incoming, Outgoing, SUBSCRIPTIONS, command_topic, parse_incoming,
 };
 
-const CLIENT_ID: &str = "parkir-app";
-const LOCALHOST: &str = "127.0.0.1";
+pub const LOCALHOST: &str = "127.0.0.1";
+const CLIENT_ID_PREFIX: &str = "parkir-app";
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
-const RECONNECT_DELAY: Duration = Duration::from_secs(1);
+const RECONNECT_DELAY: Duration = Duration::from_secs(3);
 const CHANNEL_CAPACITY: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
@@ -23,6 +23,13 @@ pub enum MqttError {
     Encode(#[from] serde_json::Error),
     #[error("cannot publish command: {0}")]
     Publish(#[from] rumqttc::ClientError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MqttSignal {
+    Connected,
+    Disconnected,
+    Message(Incoming),
 }
 
 #[derive(Clone)]
@@ -59,8 +66,8 @@ pub fn start_broker(port: u16) -> JoinHandle<()> {
     })
 }
 
-pub fn connect(port: u16) -> (MqttPublisher, mpsc::Receiver<Incoming>) {
-    let mut options = MqttOptions::new(CLIENT_ID, LOCALHOST, port);
+pub fn connect(host: &str, port: u16) -> (MqttPublisher, mpsc::Receiver<MqttSignal>) {
+    let mut options = MqttOptions::new(client_id(), host, port);
     options.set_keep_alive(KEEP_ALIVE);
     let (client, event_loop) = AsyncClient::new(options, CHANNEL_CAPACITY);
     let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
@@ -68,27 +75,41 @@ pub fn connect(port: u16) -> (MqttPublisher, mpsc::Receiver<Incoming>) {
     (MqttPublisher { client }, receiver)
 }
 
+fn client_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.subsec_nanos())
+        .unwrap_or_default();
+    format!("{CLIENT_ID_PREFIX}-{:x}{nanos:x}", std::process::id())
+}
+
 async fn run_event_loop(
     client: AsyncClient,
     mut event_loop: EventLoop,
-    sender: mpsc::Sender<Incoming>,
+    sender: mpsc::Sender<MqttSignal>,
 ) {
+    let mut connected = false;
     loop {
-        match event_loop.poll().await {
-            Ok(Event::Incoming(Packet::ConnAck(_))) => subscribe_all(&client).await,
-            Ok(Event::Incoming(Packet::Publish(publish))) => {
-                let Some(message) = parse_incoming(&publish.topic, &publish.payload) else {
-                    continue;
-                };
-                if sender.send(message).await.is_err() {
-                    return;
-                }
+        let signal = match event_loop.poll().await {
+            Ok(Event::Incoming(Packet::ConnAck(_))) => {
+                connected = true;
+                subscribe_all(&client).await;
+                Some(MqttSignal::Connected)
             }
-            Ok(_) => {}
+            Ok(Event::Incoming(Packet::Publish(publish))) => {
+                parse_incoming(&publish.topic, &publish.payload).map(MqttSignal::Message)
+            }
+            Ok(_) => None,
             Err(error) => {
                 eprintln!("mqtt connection error: {error}");
                 tokio::time::sleep(RECONNECT_DELAY).await;
+                std::mem::take(&mut connected).then_some(MqttSignal::Disconnected)
             }
+        };
+        if let Some(signal) = signal
+            && sender.send(signal).await.is_err()
+        {
+            return;
         }
     }
 }
@@ -139,7 +160,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn receives_scan_through_embedded_broker() {
         start_broker(TEST_PORT);
-        let (_publisher, mut receiver) = connect(TEST_PORT);
+        let (_publisher, mut receiver) = connect(LOCALHOST, TEST_PORT);
 
         let mut options = MqttOptions::new("fake-esp32", LOCALHOST, TEST_PORT);
         options.set_keep_alive(KEEP_ALIVE);
@@ -153,14 +174,14 @@ mod tests {
         });
 
         let payload = r#"{"gate_sn":"GATE-IN-01","card_id":"A1B2C3D4","seq":7}"#;
-        let received = tokio::time::timeout(Duration::from_secs(10), async {
+        let received = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 device
                     .publish("parkir/ESP-01/scan", QoS::AtMostOnce, false, payload)
                     .await
                     .expect("publish scan");
                 tokio::select! {
-                    message = receiver.recv() => break message,
+                    Some(MqttSignal::Message(message)) = receiver.recv() => break message,
                     _ = tokio::time::sleep(Duration::from_millis(300)) => {}
                 }
             }
@@ -173,6 +194,6 @@ mod tests {
             card_id: "A1B2C3D4".into(),
             seq: 7,
         };
-        assert_eq!(received, Some(Incoming::Scan("ESP-01".into(), expected)));
+        assert_eq!(received, Incoming::Scan("ESP-01".into(), expected));
     }
 }

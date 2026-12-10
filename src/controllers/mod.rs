@@ -17,6 +17,7 @@ use crate::models::member::MemberInputError;
 use crate::models::setting::SettingsError;
 use crate::models::user::{PasswordError, UserError};
 use crate::models::{setting, timestamp};
+use crate::services::mqtt::MqttSignal;
 use crate::services::mqtt_message::{Command, Incoming, Outgoing};
 
 use enroll_controller::{EnrollSession, EnrollUpdate};
@@ -24,6 +25,7 @@ use gate_controller::DeviceStatus;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppEvent {
+    BrokerConnected(bool),
     LogsChanged,
     DeviceStatus(DeviceStatus),
     Enroll(EnrollUpdate),
@@ -95,8 +97,19 @@ pub async fn current_time(pool: &SqlitePool) -> Result<DateTime<FixedOffset>, sq
     Ok(timestamp::now(setting::timezone_offset(pool).await?))
 }
 
-pub async fn run_dispatcher(ctx: Arc<AppContext>, mut incoming: mpsc::Receiver<Incoming>) {
-    while let Some(message) = incoming.recv().await {
+pub async fn run_dispatcher(ctx: Arc<AppContext>, mut signals: mpsc::Receiver<MqttSignal>) {
+    while let Some(signal) = signals.recv().await {
+        let message = match signal {
+            MqttSignal::Connected => {
+                ctx.notify(AppEvent::BrokerConnected(true));
+                continue;
+            }
+            MqttSignal::Disconnected => {
+                ctx.notify(AppEvent::BrokerConnected(false));
+                continue;
+            }
+            MqttSignal::Message(message) => message,
+        };
         if let Err(error) = dispatch(&ctx, message).await {
             eprintln!("failed to handle mqtt message: {error}");
         }

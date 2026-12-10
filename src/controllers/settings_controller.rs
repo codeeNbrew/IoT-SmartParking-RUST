@@ -57,6 +57,7 @@ mod tests {
         let app = test_app().await;
         let input = SettingsInput {
             timezone_offset: "+08:00".into(),
+            mqtt_host: "broker.mqtt.cool".into(),
             mqtt_port: "1884".into(),
             enroll_timeout: "60".into(),
         };

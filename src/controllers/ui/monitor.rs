@@ -6,11 +6,19 @@ use crate::{DeviceRow, MainWindow, MonitorState};
 
 use super::{Ui, format, table};
 
-pub fn bind(ui: &Ui, window: &MainWindow) {
+pub fn bind(ui: &Ui, window: &MainWindow, broker: String) {
+    let state = window.global::<MonitorState>();
+    state.set_broker(broker.into());
     let ui = ui.clone();
-    window
-        .global::<MonitorState>()
-        .on_open_gate(move |index| open_gate(&ui, index));
+    state.on_open_gate(move |index| open_gate(&ui, index));
+}
+
+pub fn show_broker(ui: &Ui, connected: bool) {
+    ui.update(move |window| {
+        window
+            .global::<MonitorState>()
+            .set_broker_connected(connected);
+    });
 }
 
 pub fn refresh_logs(ui: &Ui) {

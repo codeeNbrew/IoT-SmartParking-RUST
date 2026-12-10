@@ -2,6 +2,7 @@ use chrono::{FixedOffset, Offset, Utc};
 use sqlx::{SqliteExecutor, SqlitePool};
 
 pub const TIMEZONE_OFFSET: &str = "timezone_offset";
+pub const MQTT_HOST: &str = "mqtt_host";
 pub const MQTT_PORT: &str = "mqtt_port";
 pub const ENROLL_TIMEOUT: &str = "enroll_timeout";
 
@@ -10,9 +11,10 @@ const DEFAULT_MQTT_PORT: u16 = 1883;
 const DEFAULT_ENROLL_TIMEOUT_SECS: u32 = 30;
 const ENROLL_TIMEOUT_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub timezone_offset: FixedOffset,
+    pub mqtt_host: Option<String>,
     pub mqtt_port: u16,
     pub enroll_timeout_secs: u32,
 }
@@ -20,6 +22,7 @@ pub struct Settings {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SettingsInput {
     pub timezone_offset: String,
+    pub mqtt_host: String,
     pub mqtt_port: String,
     pub enroll_timeout: String,
 }
@@ -28,6 +31,8 @@ pub struct SettingsInput {
 pub enum SettingsError {
     #[error("Offset zona waktu harus berformat +07:00")]
     Offset,
+    #[error("Host MQTT ditulis tanpa tcp://, port, atau spasi, misalnya broker.mqtt.cool")]
+    Host,
     #[error("Port MQTT harus angka 1-65535")]
     Port,
     #[error("Timeout daftar harus 5-300 detik")]
@@ -38,6 +43,7 @@ impl SettingsInput {
     pub fn from_settings(settings: &Settings) -> Self {
         Self {
             timezone_offset: settings.timezone_offset.to_string(),
+            mqtt_host: settings.mqtt_host.clone().unwrap_or_default(),
             mqtt_port: settings.mqtt_port.to_string(),
             enroll_timeout: settings.enroll_timeout_secs.to_string(),
         }
@@ -45,6 +51,7 @@ impl SettingsInput {
 
     pub fn parse(&self) -> Result<Settings, SettingsError> {
         let timezone_offset = parse_offset(&self.timezone_offset).ok_or(SettingsError::Offset)?;
+        let mqtt_host = parse_host(&self.mqtt_host)?;
         let mqtt_port = self
             .mqtt_port
             .trim()
@@ -61,6 +68,7 @@ impl SettingsInput {
             .ok_or(SettingsError::EnrollTimeout)?;
         Ok(Settings {
             timezone_offset,
+            mqtt_host,
             mqtt_port,
             enroll_timeout_secs,
         })
@@ -70,6 +78,7 @@ impl SettingsInput {
 pub async fn load(pool: &SqlitePool) -> Result<Settings, sqlx::Error> {
     Ok(Settings {
         timezone_offset: timezone_offset(pool).await?,
+        mqtt_host: mqtt_host(pool).await?,
         mqtt_port: mqtt_port(pool).await?,
         enroll_timeout_secs: enroll_timeout_secs(pool).await?,
     })
@@ -83,6 +92,8 @@ pub async fn save(pool: &SqlitePool, settings: &Settings) -> Result<(), sqlx::Er
         &settings.timezone_offset.to_string(),
     )
     .await?;
+    let host = settings.mqtt_host.as_deref().unwrap_or_default();
+    set(&mut *tx, MQTT_HOST, host).await?;
     set(&mut *tx, MQTT_PORT, &settings.mqtt_port.to_string()).await?;
     set(
         &mut *tx,
@@ -129,6 +140,13 @@ pub async fn timezone_offset(
         .unwrap_or_else(default_offset))
 }
 
+pub async fn mqtt_host(executor: impl SqliteExecutor<'_>) -> Result<Option<String>, sqlx::Error> {
+    let value = get(executor, MQTT_HOST).await?;
+    Ok(value
+        .as_deref()
+        .and_then(|host| parse_host(host).ok().flatten()))
+}
+
 pub async fn mqtt_port(executor: impl SqliteExecutor<'_>) -> Result<u16, sqlx::Error> {
     let value = get(executor, MQTT_PORT).await?;
     Ok(parse_or(value.as_deref(), DEFAULT_MQTT_PORT))
@@ -137,6 +155,21 @@ pub async fn mqtt_port(executor: impl SqliteExecutor<'_>) -> Result<u16, sqlx::E
 pub async fn enroll_timeout_secs(executor: impl SqliteExecutor<'_>) -> Result<u32, sqlx::Error> {
     let value = get(executor, ENROLL_TIMEOUT).await?;
     Ok(parse_or(value.as_deref(), DEFAULT_ENROLL_TIMEOUT_SECS))
+}
+
+fn parse_host(text: &str) -> Result<Option<String>, SettingsError> {
+    let host = text.trim();
+    if host.is_empty() {
+        return Ok(None);
+    }
+    let valid = host
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    if valid {
+        Ok(Some(host.to_owned()))
+    } else {
+        Err(SettingsError::Host)
+    }
 }
 
 pub fn parse_offset(text: &str) -> Option<FixedOffset> {
@@ -189,6 +222,7 @@ mod tests {
     fn settings_input(offset: &str, port: &str, timeout: &str) -> SettingsInput {
         SettingsInput {
             timezone_offset: offset.into(),
+            mqtt_host: "broker.mqtt.cool".into(),
             mqtt_port: port.into(),
             enroll_timeout: timeout.into(),
         }
@@ -230,5 +264,38 @@ mod tests {
             .expect("valid input");
         save(&pool, &settings).await.expect("save settings");
         assert_eq!(load(&pool).await.expect("load settings"), settings);
+    }
+
+    #[test]
+    fn empty_host_means_embedded_broker() {
+        let input = SettingsInput {
+            mqtt_host: "  ".into(),
+            ..settings_input("+07:00", "1883", "30")
+        };
+        assert_eq!(input.parse().expect("valid input").mqtt_host, None);
+    }
+
+    #[test]
+    fn rejects_host_with_scheme_or_port() {
+        for host in [
+            "tcp://broker.mqtt.cool",
+            "broker.mqtt.cool:1883",
+            "broker mqtt",
+        ] {
+            let input = SettingsInput {
+                mqtt_host: host.into(),
+                ..settings_input("+07:00", "1883", "30")
+            };
+            assert_eq!(input.parse(), Err(SettingsError::Host));
+        }
+    }
+
+    #[tokio::test]
+    async fn seeded_host_is_public_broker() {
+        let pool = memory_pool().await;
+        assert_eq!(
+            mqtt_host(&pool).await.expect("load host").as_deref(),
+            Some("broker.mqtt.cool")
+        );
     }
 }

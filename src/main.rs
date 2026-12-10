@@ -18,6 +18,7 @@ slint::include_modules!();
 struct Backend {
     ctx: Arc<AppContext>,
     events: mpsc::UnboundedReceiver<AppEvent>,
+    broker: String,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -29,6 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         backend.ctx,
         runtime.handle().clone(),
         backend.events,
+        backend.broker,
     );
     window.run()?;
     Ok(())
@@ -40,8 +42,17 @@ async fn start_backend() -> Result<Backend, Box<dyn Error>> {
     user::ensure_default_admin(&pool, &now).await?;
 
     let port = setting::mqtt_port(&pool).await?;
-    mqtt::start_broker(port);
-    let (publisher, incoming) = mqtt::connect(port);
+    let (host, broker) = match setting::mqtt_host(&pool).await? {
+        Some(host) => {
+            let broker = format!("{host}:{port}");
+            (host, broker)
+        }
+        None => {
+            mqtt::start_broker(port);
+            (mqtt::LOCALHOST.to_owned(), format!("Internal, port {port}"))
+        }
+    };
+    let (publisher, incoming) = mqtt::connect(&host, port);
 
     let (outbox_tx, outbox_rx) = mpsc::unbounded_channel();
     let (events_tx, events) = mpsc::unbounded_channel();
@@ -49,5 +60,9 @@ async fn start_backend() -> Result<Backend, Box<dyn Error>> {
 
     let ctx = Arc::new(AppContext::new(pool, outbox_tx, events_tx));
     tokio::spawn(controllers::run_dispatcher(Arc::clone(&ctx), incoming));
-    Ok(Backend { ctx, events })
+    Ok(Backend {
+        ctx,
+        events,
+        broker,
+    })
 }
