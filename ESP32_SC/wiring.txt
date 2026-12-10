@@ -1,0 +1,141 @@
+SMART PARKING - SUSUNAN RANGKAIAN 2 GATE DENGAN 1 ESP32
+=======================================================
+
+Komponen
+--------
+1x ESP32 DevKit
+2x RFID RC522
+2x Sensor ultrasonic HC-SR04
+1x Servo MG996R   -> Gate 1 (Masuk)
+1x Micro servo SG90 -> Gate 2 (Keluar)
+1x Buzzer aktif
+1x LED + resistor 220 ohm
+1x Adaptor / step-down 5-6V minimal 2A (khusus servo)
+1x Kapasitor elektrolit 470-1000 uF (16V atau lebih)
+2x Resistor 1 kOhm dan 2x Resistor 2 kOhm (pembagi tegangan ECHO)
+
+
+1. JALUR SPI BERSAMA (KEDUA RC522)
+----------------------------------
+RC522 SCK   -> GPIO 18
+RC522 MISO  -> GPIO 19
+RC522 MOSI  -> GPIO 23
+RC522 VCC   -> 3.3V ESP32   (JANGAN 5V)
+RC522 GND   -> GND
+RC522 IRQ   -> tidak dipakai
+
+Kedua modul RC522 disambung paralel ke SCK, MISO, MOSI, 3.3V, dan GND.
+Yang berbeda hanya pin SDA(SS) dan RST.
+
+
+2. GATE 1 - MASUK (GATE-IN-01)
+------------------------------
+RC522 #1 SDA(SS)    -> GPIO 5
+RC522 #1 RST        -> GPIO 4
+
+HC-SR04 #1 VCC      -> 5V (VIN ESP32)
+HC-SR04 #1 GND      -> GND
+HC-SR04 #1 TRIG     -> GPIO 27
+HC-SR04 #1 ECHO     -> pembagi tegangan -> GPIO 34
+
+MG996R sinyal (oranye) -> GPIO 25
+MG996R VCC (merah)     -> +5-6V adaptor servo
+MG996R GND (coklat)    -> GND adaptor servo
+
+
+3. GATE 2 - KELUAR (GATE-OUT-01)
+--------------------------------
+RC522 #2 SDA(SS)    -> GPIO 17
+RC522 #2 RST        -> GPIO 16
+
+HC-SR04 #2 VCC      -> 5V (VIN ESP32)
+HC-SR04 #2 GND      -> GND
+HC-SR04 #2 TRIG     -> GPIO 32
+HC-SR04 #2 ECHO     -> pembagi tegangan -> GPIO 35
+
+SG90 sinyal (oranye) -> GPIO 26
+SG90 VCC (merah)     -> +5-6V adaptor servo
+SG90 GND (coklat)    -> GND adaptor servo
+
+
+4. BUZZER DAN LED STATUS
+------------------------
+Buzzer +   -> GPIO 21
+Buzzer -   -> GND
+LED anoda  -> resistor 220 ohm -> GPIO 22
+LED katoda -> GND
+
+
+5. PEMBAGI TEGANGAN ECHO (WAJIB, ECHO HC-SR04 = 5V)
+---------------------------------------------------
+Pasang satu set untuk tiap sensor.
+
+  ECHO ----[ 1 kOhm ]----+----> GPIO 34 (gate 1) / GPIO 35 (gate 2)
+                         |
+                     [ 2 kOhm ]
+                         |
+                        GND
+
+Hasil: 5V x 2k / (1k + 2k) = 3.3V, aman untuk ESP32.
+
+
+6. CATU DAYA
+------------
+  Adaptor 5-6V 2A (+) ----+---- VCC MG996R
+                          +---- VCC SG90
+                          +---- (+) kapasitor 1000 uF
+
+  Adaptor 5-6V 2A (-) ----+---- GND MG996R
+                          +---- GND SG90
+                          +---- (-) kapasitor 1000 uF
+                          +---- GND ESP32   (GROUND HARUS DISATUKAN)
+
+  ESP32 diberi daya dari USB atau 5V terpisah.
+  Servo JANGAN diambil dari pin 5V/3.3V ESP32.
+
+
+7. RINGKASAN PIN ESP32
+----------------------
+GPIO  4  -> RC522 #1 RST
+GPIO  5  -> RC522 #1 SDA(SS)
+GPIO 16  -> RC522 #2 RST
+GPIO 17  -> RC522 #2 SDA(SS)
+GPIO 18  -> SPI SCK  (bersama)
+GPIO 19  -> SPI MISO (bersama)
+GPIO 21  -> Buzzer
+GPIO 22  -> LED status
+GPIO 23  -> SPI MOSI (bersama)
+GPIO 25  -> Servo MG996R (gate 1)
+GPIO 26  -> Servo SG90 (gate 2)
+GPIO 27  -> HC-SR04 #1 TRIG
+GPIO 32  -> HC-SR04 #2 TRIG
+GPIO 34  -> HC-SR04 #1 ECHO (input only, lewat pembagi)
+GPIO 35  -> HC-SR04 #2 ECHO (input only, lewat pembagi)
+
+
+8. KONFIGURASI ESP32 LEWAT SERIAL MONITOR (115200 baud)
+-------------------------------------------------------
+set wifi_ssid <nama wifi>
+set wifi_pass <password wifi>
+set mqtt_host broker.mqtt.cool
+set mqtt_port 1883
+set device_sn ESP-7F3A9C
+set gate1_sn GATE-IN-01
+set gate2_sn GATE-OUT-01
+set gate1_enabled 1
+set gate2_enabled 1
+set gate1_dist 50
+set gate2_dist 50
+reboot
+
+gate1_dist / gate2_dist = jarak (cm) di bawah nilai ini dianggap ada kendaraan.
+Perintah lain: show, reboot, factory_reset
+
+
+9. PENGATURAN DI APLIKASI (MENU PENGATURAN -> GATE)
+---------------------------------------------------
+Gate Masuk 1  : SN gate GATE-IN-01,  SN perangkat ESP-7F3A9C, Tipe IN,  Aktif
+Gate Keluar 1 : SN gate GATE-OUT-01, SN perangkat ESP-7F3A9C, Tipe OUT, Aktif
+
+Kedua gate memakai SN perangkat yang sama karena hanya ada 1 ESP32.
+Saat Gate OUT aktif, anti-passback berlaku untuk member yang mengaktifkannya.

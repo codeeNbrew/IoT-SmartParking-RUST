@@ -134,7 +134,7 @@ void loadConfig() {
 }
 
 void buildTopics() {
-  String base = "parkir/" + cfg.deviceSn;
+  String base = "sistemparking_kel5/" + cfg.deviceSn;
   topicScan = base + "/scan";
   topicEnroll = base + "/enroll";
   topicEvent = base + "/event";
