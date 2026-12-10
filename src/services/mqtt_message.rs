@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-pub const TOPIC_PREFIX: &str = "parkir";
+pub const TOPIC_PREFIX: &str = "sistemparking_kel5";
 pub const SUBSCRIPTIONS: [&str; 4] = [
-    "parkir/+/scan",
-    "parkir/+/enroll",
-    "parkir/+/event",
-    "parkir/+/status",
+    "sistemparking_kel5/+/scan",
+    "sistemparking_kel5/+/enroll",
+    "sistemparking_kel5/+/event",
+    "sistemparking_kel5/+/status",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -218,34 +218,47 @@ mod tests {
             seq: 1532,
         };
         assert_eq!(
-            parse_incoming("parkir/ESP-01/scan", payload),
+            parse_incoming("sistemparking_kel5/ESP-01/scan", payload),
             Some(Incoming::Scan("ESP-01".into(), expected))
         );
     }
 
     #[test]
     fn ignores_invalid_json() {
-        assert_eq!(parse_incoming("parkir/ESP-01/scan", b"{not json"), None);
+        assert_eq!(
+            parse_incoming("sistemparking_kel5/ESP-01/scan", b"{not json"),
+            None
+        );
     }
 
     #[test]
     fn ignores_empty_required_field() {
         let payload = br#"{"gate_sn":"","card_id":"A1B2C3D4","seq":1}"#;
-        assert_eq!(parse_incoming("parkir/ESP-01/scan", payload), None);
+        assert_eq!(
+            parse_incoming("sistemparking_kel5/ESP-01/scan", payload),
+            None
+        );
     }
 
     #[test]
     fn ignores_unknown_topic() {
         let payload = br#"{"gate_sn":"GATE-IN-01","card_id":"A1B2C3D4","seq":1}"#;
-        assert_eq!(parse_incoming("parkir/ESP-01/other", payload), None);
+        assert_eq!(
+            parse_incoming("sistemparking_kel5/ESP-01/other", payload),
+            None
+        );
         assert_eq!(parse_incoming("lain/ESP-01/scan", payload), None);
-        assert_eq!(parse_incoming("parkir/ESP-01/scan/x", payload), None);
+        assert_eq!(
+            parse_incoming("sistemparking_kel5/ESP-01/scan/x", payload),
+            None
+        );
     }
 
     #[test]
     fn parses_gate_event() {
         let payload = br#"{"gate_sn":"GATE-IN-01","event":"passed","req_id":17}"#;
-        let Some(Incoming::Event(_, message)) = parse_incoming("parkir/ESP-01/event", payload)
+        let Some(Incoming::Event(_, message)) =
+            parse_incoming("sistemparking_kel5/ESP-01/event", payload)
         else {
             panic!("expected event");
         };
@@ -256,20 +269,24 @@ mod tests {
     #[test]
     fn ignores_gate_event_without_req_id() {
         let payload = br#"{"gate_sn":"GATE-IN-01","event":"timeout"}"#;
-        assert_eq!(parse_incoming("parkir/ESP-01/event", payload), None);
+        assert_eq!(
+            parse_incoming("sistemparking_kel5/ESP-01/event", payload),
+            None
+        );
     }
 
     #[test]
     fn parses_enroll_event_without_req_id() {
         let payload = br#"{"gate_sn":"GATE-IN-01","event":"enroll_busy"}"#;
-        assert!(parse_incoming("parkir/ESP-01/event", payload).is_some());
+        assert!(parse_incoming("sistemparking_kel5/ESP-01/event", payload).is_some());
     }
 
     #[test]
     fn parses_online_status_with_gate_list() {
         let payload =
             br#"{"state":"online","fw":"1.0.0","ip":"192.168.1.50","gates":["GATE-IN-01"]}"#;
-        let Some(Incoming::Status(_, status)) = parse_incoming("parkir/ESP-01/status", payload)
+        let Some(Incoming::Status(_, status)) =
+            parse_incoming("sistemparking_kel5/ESP-01/status", payload)
         else {
             panic!("expected status");
         };
@@ -280,7 +297,8 @@ mod tests {
     #[test]
     fn parses_health_status() {
         let payload = br#"{"state":"online","uptime":3600,"rssi":-58,"heap":182340,"gates":[{"gate_sn":"GATE-IN-01","state":"IDLE"}]}"#;
-        let Some(Incoming::Status(_, status)) = parse_incoming("parkir/ESP-01/status", payload)
+        let Some(Incoming::Status(_, status)) =
+            parse_incoming("sistemparking_kel5/ESP-01/status", payload)
         else {
             panic!("expected status");
         };
@@ -296,9 +314,10 @@ mod tests {
 
     #[test]
     fn parses_offline_last_will() {
-        let Some(Incoming::Status(_, status)) =
-            parse_incoming("parkir/ESP-01/status", br#"{"state":"offline"}"#)
-        else {
+        let Some(Incoming::Status(_, status)) = parse_incoming(
+            "sistemparking_kel5/ESP-01/status",
+            br#"{"state":"offline"}"#,
+        ) else {
             panic!("expected status");
         };
         assert_eq!(status.state, DeviceState::Offline);
@@ -343,6 +362,6 @@ mod tests {
 
     #[test]
     fn builds_command_topic() {
-        assert_eq!(command_topic("ESP-01"), "parkir/ESP-01/cmd");
+        assert_eq!(command_topic("ESP-01"), "sistemparking_kel5/ESP-01/cmd");
     }
 }

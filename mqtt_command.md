@@ -4,15 +4,15 @@
 
 | Topic | Arah | QoS | Retained |
 |---|---|---|---|
-| `parkir/{device_sn}/scan` | ESP32 → Aplikasi | 0 | Tidak |
-| `parkir/{device_sn}/enroll` | ESP32 → Aplikasi | 0 | Tidak |
-| `parkir/{device_sn}/event` | ESP32 → Aplikasi | 0 | Tidak |
-| `parkir/{device_sn}/status` | ESP32 → Aplikasi | 0 | Ya |
-| `parkir/{device_sn}/cmd` | Aplikasi → ESP32 | 1 | Tidak |
+| `sistemparking_kel5/{device_sn}/scan` | ESP32 → Aplikasi | 0 | Tidak |
+| `sistemparking_kel5/{device_sn}/enroll` | ESP32 → Aplikasi | 0 | Tidak |
+| `sistemparking_kel5/{device_sn}/event` | ESP32 → Aplikasi | 0 | Tidak |
+| `sistemparking_kel5/{device_sn}/status` | ESP32 → Aplikasi | 0 | Ya |
+| `sistemparking_kel5/{device_sn}/cmd` | Aplikasi → ESP32 | 1 | Tidak |
 
-Subscribe aplikasi: `parkir/+/scan`, `parkir/+/enroll`, `parkir/+/event`, `parkir/+/status`
+Subscribe aplikasi: `sistemparking_kel5/+/scan`, `sistemparking_kel5/+/enroll`, `sistemparking_kel5/+/event`, `sistemparking_kel5/+/status`
 
-Subscribe ESP32: `parkir/{device_sn}/cmd`
+Subscribe ESP32: `sistemparking_kel5/{device_sn}/cmd`
 
 ## Field
 

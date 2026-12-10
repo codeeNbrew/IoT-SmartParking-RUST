@@ -12,7 +12,7 @@ use super::mqtt_message::{
 };
 
 pub const LOCALHOST: &str = "127.0.0.1";
-const CLIENT_ID_PREFIX: &str = "parkir-app";
+const CLIENT_ID_PREFIX: &str = "sistemparking_kel5-app";
 const KEEP_ALIVE: Duration = Duration::from_secs(10);
 const RECONNECT_DELAY: Duration = Duration::from_secs(3);
 const CHANNEL_CAPACITY: usize = 64;
@@ -177,7 +177,12 @@ mod tests {
         let received = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 device
-                    .publish("parkir/ESP-01/scan", QoS::AtMostOnce, false, payload)
+                    .publish(
+                        "sistemparking_kel5/ESP-01/scan",
+                        QoS::AtMostOnce,
+                        false,
+                        payload,
+                    )
                     .await
                     .expect("publish scan");
                 tokio::select! {
