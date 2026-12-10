@@ -46,6 +46,7 @@ const uint32_t READER_POLL_MS = 50;
 const uint8_t VEHICLE_CONFIRM_COUNT = 3;
 const uint8_t REOPEN_CONFIRM_COUNT = 2;
 const uint16_t MQTT_BUFFER = 512;
+const uint16_t MQTT_SOCKET_TIMEOUT_S = 10;
 
 struct Config {
   String wifiSsid;
@@ -106,6 +107,7 @@ String topicEnroll;
 String topicEvent;
 String topicStatus;
 String topicCmd;
+String mqttClientId;
 
 uint32_t seqCounter = 0;
 uint32_t lastReconnectAt = 0;
@@ -348,10 +350,10 @@ void ensureMqtt() {
   const char* user = cfg.mqttUser.length() ? cfg.mqttUser.c_str() : nullptr;
   const char* pass = cfg.mqttPass.length() ? cfg.mqttPass.c_str() : nullptr;
   Serial.printf("[mqtt] connect %s:%u\n", cfg.mqttHost.c_str(), cfg.mqttPort);
-  bool ok = mqtt.connect(cfg.deviceSn.c_str(), user, pass,
+  bool ok = mqtt.connect(mqttClientId.c_str(), user, pass,
                          topicStatus.c_str(), 0, true, "{\"state\":\"offline\"}");
   if (!ok) {
-    Serial.printf("[mqtt] gagal, rc=%d\n", mqtt.state());
+    Serial.printf("[mqtt] gagal, rc=%d, client %s\n", mqtt.state(), mqttClientId.c_str());
     return;
   }
   Serial.println("[mqtt] terhubung");
@@ -608,6 +610,13 @@ void readSerial() {
   }
 }
 
+String buildClientId() {
+  uint64_t mac = ESP.getEfuseMac();
+  char suffix[7];
+  snprintf(suffix, sizeof(suffix), "%06llX", (unsigned long long)((mac >> 24) & 0xFFFFFF));
+  return "sistemparking_kel5-" + cfg.deviceSn + "-" + suffix;
+}
+
 void setupGates() {
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
   for (int i = 0; i < MAX_GATES; i++) {
@@ -670,7 +679,8 @@ void setup() {
   mqtt.setCallback(onMqttMessage);
   mqtt.setBufferSize(MQTT_BUFFER);
   mqtt.setKeepAlive(KEEPALIVE_S);
-  mqtt.setSocketTimeout(3);
+  mqtt.setSocketTimeout(MQTT_SOCKET_TIMEOUT_S);
+  mqttClientId = buildClientId();
 
   printConfig();
   printHelp();
