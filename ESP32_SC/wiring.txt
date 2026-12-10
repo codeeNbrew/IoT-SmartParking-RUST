@@ -9,7 +9,7 @@ Komponen
 1x Servo MG996R   -> Gate 1 (Masuk)
 1x Micro servo SG90 -> Gate 2 (Keluar)
 1x Buzzer aktif
-1x LED + resistor 220 ohm
+2x LED merah + 2x LED hijau + 4x resistor 220 ohm (lampu gate)
 1x Adaptor / step-down 5-6V minimal 2A (khusus servo)
 1x Kapasitor elektrolit 470-1000 uF (16V atau lebih)
 2x Resistor 1 kOhm dan 2x Resistor 2 kOhm (pembagi tegangan ECHO)
@@ -42,6 +42,9 @@ MG996R sinyal (oranye) -> GPIO 25
 MG996R VCC (merah)     -> +5-6V adaptor servo
 MG996R GND (coklat)    -> GND adaptor servo
 
+LED merah  -> resistor 220 ohm -> GPIO 13, kaki pendek ke GND
+LED hijau  -> resistor 220 ohm -> GPIO 14, kaki pendek ke GND
+
 
 3. GATE 2 - KELUAR (GATE-OUT-01)
 --------------------------------
@@ -57,13 +60,17 @@ SG90 sinyal (oranye) -> GPIO 26
 SG90 VCC (merah)     -> +5-6V adaptor servo
 SG90 GND (coklat)    -> GND adaptor servo
 
+LED merah  -> resistor 220 ohm -> GPIO 33, kaki pendek ke GND
+LED hijau  -> resistor 220 ohm -> GPIO 15, kaki pendek ke GND
 
-4. BUZZER DAN LED STATUS
-------------------------
+Lampu tiap gate: palang tertutup = MERAH, palang terbuka = HIJAU.
+
+
+4. BUZZER DAN LED STATUS (OPSIONAL)
+-----------------------------------
 Buzzer +   -> GPIO 21
 Buzzer -   -> GND
-LED anoda  -> resistor 220 ohm -> GPIO 22
-LED katoda -> GND
+LED status WiFi/MQTT -> resistor 220 ohm -> GPIO 22, kaki pendek ke GND
 
 
 5. PEMBAGI TEGANGAN ECHO (WAJIB, ECHO HC-SR04 = 5V)
@@ -98,17 +105,21 @@ Hasil: 5V x 2k / (1k + 2k) = 3.3V, aman untuk ESP32.
 ----------------------
 GPIO  4  -> RC522 #1 RST
 GPIO  5  -> RC522 #1 SDA(SS)
+GPIO 13  -> LED merah gate 1
+GPIO 14  -> LED hijau gate 1
+GPIO 15  -> LED hijau gate 2
 GPIO 16  -> RC522 #2 RST
 GPIO 17  -> RC522 #2 SDA(SS)
 GPIO 18  -> SPI SCK  (bersama)
 GPIO 19  -> SPI MISO (bersama)
 GPIO 21  -> Buzzer
-GPIO 22  -> LED status
+GPIO 22  -> LED status (opsional)
 GPIO 23  -> SPI MOSI (bersama)
 GPIO 25  -> Servo MG996R (gate 1)
 GPIO 26  -> Servo SG90 (gate 2)
 GPIO 27  -> HC-SR04 #1 TRIG
 GPIO 32  -> HC-SR04 #2 TRIG
+GPIO 33  -> LED merah gate 2
 GPIO 34  -> HC-SR04 #1 ECHO (input only, lewat pembagi)
 GPIO 35  -> HC-SR04 #2 ECHO (input only, lewat pembagi)
 

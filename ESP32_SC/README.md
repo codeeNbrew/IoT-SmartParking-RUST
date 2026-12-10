@@ -1,6 +1,12 @@
 # Firmware ESP32 Smart Parking
 
-Panduan memasang firmware dan mengatur ESP32 melalui Serial Monitor. Susunan kabel ada di [wiring.txt](wiring.txt).
+Panduan memasang firmware dan mengatur ESP32 melalui Serial Monitor.
+
+Susunan kabel:
+- 1 gate (1 RC522, 1 servo, 1 HC-SR04, lampu merah/hijau): [wiring_1_gate.txt](wiring_1_gate.txt)
+- 2 gate dengan 1 ESP32: [wiring.txt](wiring.txt)
+
+Lampu setiap gate mengikuti posisi palang: **merah** saat tertutup, **hijau** saat terbuka.
 
 ## 1. Library yang dibutuhkan
 
@@ -78,6 +84,8 @@ set gate1_dist 50
 set gate2_dist 50
 reboot
 ```
+
+Untuk **1 gate saja**, ganti baris gate 2 menjadi `set gate2_enabled 0` dan lewati `gate2_sn` serta `gate2_dist`.
 
 Jika broker tidak memakai username dan password, `mqtt_user` dan `mqtt_pass` cukup dibiarkan kosong.
 

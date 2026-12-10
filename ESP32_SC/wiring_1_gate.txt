@@ -1,0 +1,133 @@
+SMART PARKING - SUSUNAN RANGKAIAN 1 GATE
+=========================================
+
+Komponen
+--------
+1x ESP32 DevKit
+1x RFID RC522
+1x Sensor ultrasonic HC-SR04
+1x Servo (MG996R atau SG90)
+1x LED merah   + 1x resistor 220 ohm
+1x LED hijau   + 1x resistor 220 ohm
+1x Buzzer aktif (opsional)
+1x Resistor 1 kOhm dan 1x resistor 2 kOhm (pembagi tegangan ECHO)
+Sumber daya: lihat bagian 6
+
+
+Cara kerja lampu
+----------------
+Palang tertutup -> LED MERAH menyala, LED hijau mati
+Palang terbuka  -> LED HIJAU menyala, LED merah mati
+Lampu mengikuti posisi servo, termasuk saat palang dibuka lagi
+karena sensor masih mendeteksi kendaraan.
+
+
+1. RFID RC522
+-------------
+RC522 SDA(SS) -> GPIO 5
+RC522 SCK     -> GPIO 18
+RC522 MOSI    -> GPIO 23
+RC522 MISO    -> GPIO 19
+RC522 RST     -> GPIO 4
+RC522 3.3V    -> 3.3V ESP32   (JANGAN 5V)
+RC522 GND     -> GND
+RC522 IRQ     -> tidak dipakai
+
+
+2. SENSOR ULTRASONIC HC-SR04
+----------------------------
+HC-SR04 VCC  -> 5V (pin VIN ESP32)
+HC-SR04 GND  -> GND
+HC-SR04 TRIG -> GPIO 27
+HC-SR04 ECHO -> pembagi tegangan -> GPIO 34
+
+Pembagi tegangan ECHO (wajib, ECHO mengeluarkan 5V):
+
+  ECHO ----[ 1 kOhm ]----+----> GPIO 34
+                         |
+                     [ 2 kOhm ]
+                         |
+                        GND
+
+
+3. SERVO
+--------
+Servo sinyal (oranye/kuning) -> GPIO 25
+Servo VCC (merah)            -> +5V sumber servo
+Servo GND (coklat/hitam)     -> GND sumber servo (disatukan dengan GND ESP32)
+
+
+4. LAMPU MERAH DAN HIJAU
+------------------------
+GPIO 13 ----[ 220 ohm ]----|>|---- GND     LED MERAH
+                          (kaki panjang ke resistor, kaki pendek ke GND)
+
+GPIO 14 ----[ 220 ohm ]----|>|---- GND     LED HIJAU
+                          (kaki panjang ke resistor, kaki pendek ke GND)
+
+
+5. BUZZER (OPSIONAL)
+--------------------
+Buzzer + -> GPIO 21
+Buzzer - -> GND
+
+Pin GPIO 22 adalah LED status WiFi/MQTT. Boleh tidak disambung.
+
+
+6. CATU DAYA
+------------
+Pilihan A - servo SG90 (ringan):
+  ESP32 dari USB laptop/charger HP.
+  SG90 VCC boleh dari pin VIN ESP32 (5V USB).
+
+Pilihan B - servo MG996R (berat):
+  ESP32 dari USB atau adaptor 5V 0,6A ke VIN.
+  MG996R dari sumber TERPISAH 5V minimal 2A
+  (charger HP 2A dengan kabel USB dipotong, powerbank 2A, atau 4x baterai AA).
+
+  Sumber servo (+) -------------------- VCC MG996R
+  Sumber servo (-) ----+--------------- GND MG996R
+                       +--------------- GND ESP32   (GROUND HARUS DISATUKAN)
+
+Jangan colok USB dan VIN ESP32 bersamaan.
+
+
+7. RINGKASAN PIN ESP32
+----------------------
+GPIO  4 -> RC522 RST
+GPIO  5 -> RC522 SDA(SS)
+GPIO 13 -> LED merah (lewat 220 ohm)
+GPIO 14 -> LED hijau (lewat 220 ohm)
+GPIO 18 -> RC522 SCK
+GPIO 19 -> RC522 MISO
+GPIO 21 -> Buzzer (opsional)
+GPIO 23 -> RC522 MOSI
+GPIO 25 -> Servo sinyal
+GPIO 27 -> HC-SR04 TRIG
+GPIO 34 -> HC-SR04 ECHO (lewat pembagi tegangan)
+3.3V    -> RC522
+VIN 5V  -> HC-SR04 (dan SG90 jika pilihan A)
+GND     -> semua GND disatukan
+
+
+8. PENGATURAN ESP32 LEWAT SERIAL MONITOR (115200 baud)
+------------------------------------------------------
+set wifi_ssid <nama wifi>
+set wifi_pass <password wifi>
+set mqtt_host broker.mqtt.cool
+set mqtt_port 1883
+set device_sn ESP-7F3A9C
+set gate1_sn GATE-IN-01
+set gate1_enabled 1
+set gate2_enabled 0
+set gate1_dist 50
+reboot
+
+
+9. PENGATURAN DI APLIKASI (MENU PENGATURAN -> GATE)
+---------------------------------------------------
+Gate Masuk 1  : SN gate GATE-IN-01, SN perangkat ESP-7F3A9C, Tipe IN, Aktif
+Gate Keluar 1 : Nonaktif (hapus centang Aktif)
+
+Selama gate keluar nonaktif, anti-passback tidak berlaku,
+jadi member bisa scan masuk berulang kali.

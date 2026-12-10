@@ -22,11 +22,13 @@ struct GatePins {
   uint8_t servo;
   uint8_t trig;
   uint8_t echo;
+  uint8_t lampRed;
+  uint8_t lampGreen;
 };
 
 const GatePins GATE_PINS[MAX_GATES] = {
-  {5, 4, 25, 27, 34},
-  {17, 16, 26, 32, 35},
+  {5, 4, 25, 27, 34, 13, 14},
+  {17, 16, 26, 32, 35, 33, 15},
 };
 
 const uint8_t SERVO_CLOSED_ANGLE = 0;
@@ -269,8 +271,21 @@ void publishHealth() {
   publishJson(topicStatus, doc, true);
 }
 
-void openServo(int idx) { servos[idx].write(SERVO_OPEN_ANGLE); }
-void closeServo(int idx) { servos[idx].write(SERVO_CLOSED_ANGLE); }
+void setLamp(int idx, bool open) {
+  const GatePins& p = GATE_PINS[idx];
+  digitalWrite(p.lampGreen, open ? HIGH : LOW);
+  digitalWrite(p.lampRed, open ? LOW : HIGH);
+}
+
+void openServo(int idx) {
+  servos[idx].write(SERVO_OPEN_ANGLE);
+  setLamp(idx, true);
+}
+
+void closeServo(int idx) {
+  servos[idx].write(SERVO_CLOSED_ANGLE);
+  setLamp(idx, false);
+}
 
 void handleOpen(int idx, long seq, long reqId) {
   Gate& g = gates[idx];
@@ -643,6 +658,9 @@ void setupGates() {
     readers[i].PCD_Init();
     Serial.printf("[%s] ", g.sn.c_str());
     readers[i].PCD_DumpVersionToSerial();
+
+    pinMode(p.lampRed, OUTPUT);
+    pinMode(p.lampGreen, OUTPUT);
 
     pinMode(p.trig, OUTPUT);
     digitalWrite(p.trig, LOW);
